@@ -21,6 +21,7 @@ add_executable(dte-tests
     SystemTreeTest.cpp
     AddressesTest.cpp
     InterruptsTest.cpp
+    JsonTest.cpp
     ProcessTest.cpp
     PropertyTest.cpp
 )
