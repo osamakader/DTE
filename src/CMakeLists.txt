@@ -33,8 +33,11 @@ add_library(dte-gui STATIC
     ../include/PropertyDialog.h
 )
 
+find_package(Threads REQUIRED)
+
 target_link_libraries(dte-gui PUBLIC
     dte-core
+    Threads::Threads
     Qt6::Core
     Qt6::Widgets
     Qt6::Gui

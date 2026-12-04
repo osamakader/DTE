@@ -2,6 +2,7 @@
 #include "DeviceTreeParser.h"
 #include "DtsValue.h"
 #include "Overlay.h"
+#include "SchemaValidation.h"
 #include "PropertyDialog.h"
 
 #include <functional>
@@ -102,6 +103,8 @@ MainWindow::MainWindow(QWidget* parent)
 }
 
 MainWindow::~MainWindow() {
+    // A running dt-validate must finish before the window goes away
+    if (schemaThread_.joinable()) schemaThread_.join();
     saveSettings();
     // Child objects are destroyed after this destructor has run. Their
     // signals (e.g. QUndoStack::cleanChanged, emitted by its clear() on
@@ -239,6 +242,15 @@ void MainWindow::createActions() {
     applyOverlayAction_->setStatusTip("Apply a device tree overlay (.dtbo or .dtso) to the open tree");
     connect(applyOverlayAction_, &QAction::triggered, this, &MainWindow::applyOverlay);
 
+    schemaValidateAction_ = new QAction("Validate with &dt-schema", this);
+    schemaValidateAction_->setStatusTip("Check against binding schemas with dt-validate (pip install dtschema)");
+    connect(schemaValidateAction_, &QAction::triggered, this, &MainWindow::validateWithSchemas);
+    schemaUnmatchedAction_ = new QAction("Report &Unmatched Compatibles", this);
+    schemaUnmatchedAction_->setCheckable(true);
+    schemaUnmatchedAction_->setChecked(settings_.value("dtschema/unmatched", false).toBool());
+    connect(schemaUnmatchedAction_, &QAction::toggled, this,
+            [this](bool on) { settings_.setValue("dtschema/unmatched", on); });
+
     validateAction_ = new QAction(QIcon(":/icons/validate.png"), "&Validate", this);
     validateAction_->setStatusTip("Validate the current device tree");
     connect(validateAction_, &QAction::triggered, this, &MainWindow::validate);
@@ -304,6 +316,10 @@ void MainWindow::createMenus() {
     toolsMenu->addAction("&Export Diff...", this, &MainWindow::exportDiff);
     toolsMenu->addAction(applyOverlayAction_);
     toolsMenu->addAction(validateAction_);
+    toolsMenu->addAction(schemaValidateAction_);
+    QMenu* schemaMenu = toolsMenu->addMenu("dt-schema &Options");
+    schemaMenu->addAction("&Binding Schemas...", this, &MainWindow::setBindingSchemas);
+    schemaMenu->addAction(schemaUnmatchedAction_);
     
     // Help menu
     QMenu* helpMenu = menuBar()->addMenu("&Help");
@@ -403,9 +419,9 @@ void MainWindow::createCentralWidget() {
     detailTabs_->addTab(diffViewer_, "Diff");
 
     // Problems tab (Tools > Validate)
-    problemsTable_ = new QTableWidget(0, 4);
+    problemsTable_ = new QTableWidget(0, 5);
     problemsTable_->setObjectName("problemsTable");
-    problemsTable_->setHorizontalHeaderLabels({"Severity", "Path", "Property", "Message"});
+    problemsTable_->setHorizontalHeaderLabels({"Severity", "Path", "Property", "Message", "Source"});
     problemsTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     problemsTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
     problemsTable_->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -414,7 +430,8 @@ void MainWindow::createCentralWidget() {
     problemsTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     problemsTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     problemsTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    problemsTable_->horizontalHeader()->setStretchLastSection(true);
+    problemsTable_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    problemsTable_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
     detailTabs_->addTab(problemsTable_, "Problems");
     
     // Left pane: find bar above the tree
@@ -992,6 +1009,7 @@ void MainWindow::onTreeEdited(const std::shared_ptr<DeviceTreeNode>& focus, cons
         selectNode(deviceTree_->getRoot());
     }
 
+    treeChanged();
     updateSourceView();
     updateStatusBar();
     updateSearchMatches(false);
@@ -1037,6 +1055,7 @@ void MainWindow::loadDeviceTree(const QString& filename) {
 
     deviceTree_ = tree;
     currentFile_ = filename;
+    treeChanged();
     clearDiff();
     problemsShown_ = false;
     problemsTable_->setRowCount(0);
@@ -1155,6 +1174,86 @@ void MainWindow::updatePropertyTable() {
                                               : QString("Referenced by %1:").arg(incoming));
     propertyTable_->setTree(deviceTree_);
     propertyTable_->setNode(node, std::move(from));
+}
+
+void MainWindow::treeChanged() {
+    ++treeGeneration_;
+    if (!schemaIssues_.empty()) {
+        schemaIssues_.clear();
+        statusBar()->showMessage("dt-schema results cleared because the tree changed; run it again to update", 8000);
+    }
+}
+
+void MainWindow::setBindingSchemas() {
+    bool ok = false;
+    const QString path = QInputDialog::getText(
+        this, "Binding Schemas",
+        "Binding schemas for dt-validate: a directory such as a kernel tree's\n"
+        "Documentation/devicetree/bindings, or a file made with `dt-mk-schema -j`\n"
+        "(faster). Leave empty to use only dtschema's core schemas.",
+        QLineEdit::Normal, settings_.value("dtschema/schemaPath").toString(), &ok);
+    if (ok) settings_.setValue("dtschema/schemaPath", path.trimmed());
+}
+
+void MainWindow::validateWithSchemas() {
+    if (!deviceTree_ || !deviceTree_->getRoot()) {
+        showError("Validate with dt-schema", "No device tree loaded");
+        return;
+    }
+    if (schemaRunning_) return;
+    if (schemaThread_.joinable()) schemaThread_.join(); // previous, already finished
+
+    // Validate a snapshot so edits during the run cannot race with it
+    auto snapshot = std::make_shared<DeviceTree>(*deviceTree_);
+    snapshot->setRoot(deviceTree_->getRoot()->clone());
+    SchemaValidationOptions options;
+    options.schemaPath = settings_.value("dtschema/schemaPath").toString().toStdString();
+    options.unmatched = schemaUnmatchedAction_->isChecked();
+    const int generation = treeGeneration_;
+
+    schemaRunning_ = true;
+    schemaValidateAction_->setEnabled(false);
+    progressBar_->setRange(0, 0);
+    progressBar_->setVisible(true);
+    statusBar()->showMessage("Running dt-validate...");
+
+    schemaThread_ = std::thread([this, snapshot, options, generation]() {
+        std::vector<ValidationIssue> issues;
+        std::string error;
+        const bool ok = runSchemaValidation(*snapshot, options, issues, &error);
+        // Back on the GUI thread; the destructor joins this thread, so
+        // `this` outlives the posted call or the call is dropped with it
+        QMetaObject::invokeMethod(
+            this, [this, ok, issues, error, generation]() {
+                onSchemaValidationDone(ok, issues, QString::fromStdString(error), generation);
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void MainWindow::onSchemaValidationDone(bool ok, std::vector<ValidationIssue> issues, const QString& error,
+                                        int generation) {
+    schemaRunning_ = false;
+    schemaValidateAction_->setEnabled(true);
+    progressBar_->setVisible(false);
+    if (!ok) {
+        statusBar()->clearMessage();
+        showError("Validate with dt-schema", error);
+        return;
+    }
+    if (generation != treeGeneration_) {
+        statusBar()->showMessage("The tree changed while dt-validate ran; results discarded", 8000);
+        return;
+    }
+    schemaIssues_ = std::move(issues);
+    problemsShown_ = true;
+    const int errors = updateProblems();
+    detailTabs_->setCurrentWidget(problemsTable_);
+    const int total = problemsTable_->rowCount();
+    statusBar()->showMessage(QString("Validation with dt-schema: %1 error(s), %2 warning(s)")
+                                 .arg(errors)
+                                 .arg(total - errors),
+                             8000);
 }
 
 void MainWindow::openSystemDeviceTree() {
@@ -1371,7 +1470,8 @@ int MainWindow::updateProblems() {
         detailTabs_->setTabText(detailTabs_->indexOf(problemsTable_), "Problems");
         return 0;
     }
-    const auto issues = deviceTree_->check();
+    auto issues = deviceTree_->check();
+    issues.insert(issues.end(), schemaIssues_.begin(), schemaIssues_.end());
     problemsTable_->setRowCount(static_cast<int>(issues.size()));
     int errors = 0;
     QFont bold = problemsTable_->font();
@@ -1388,6 +1488,8 @@ int MainWindow::updateProblems() {
         auto* msg = new QTableWidgetItem(QString::fromStdString(issue.message));
         msg->setToolTip(msg->text());
         problemsTable_->setItem(i, 3, msg);
+        problemsTable_->setItem(i, 4, new QTableWidgetItem(issue.source.empty() ? QString("built-in")
+                                                                                : QString::fromStdString(issue.source)));
     }
     const int index = detailTabs_->indexOf(problemsTable_);
     detailTabs_->setTabText(index, issues.empty() ? QString("Problems") : QString("Problems (%1)").arg(issues.size()));
@@ -1422,6 +1524,7 @@ void MainWindow::newFile() {
     }
     deviceTree_ = std::make_shared<DeviceTree>();
     currentFile_.clear();
+    treeChanged();
     clearDiff();
     problemsShown_ = false;
     problemsTable_->setRowCount(0);

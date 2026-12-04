@@ -187,6 +187,25 @@ Check a device tree against the Devicetree Specification's structural rules
 Each issue is printed as `error:` or `warning:` with its node path. Exit
 status is `0` when there are no errors (warnings are allowed), `1` otherwise.
 
+**Binding schemas (dt-schema).** `--dt-schema` also runs `dt-validate` from
+the Python dtschema package (`pip install dtschema`) and adds its findings,
+tagged `[dt-schema]`:
+
+```bash
+./bin/dte-cli validate board.dts --dt-schema                      # core schemas only
+./bin/dte-cli validate board.dtb --schemas linux/Documentation/devicetree/bindings
+dt-mk-schema -j linux/Documentation/devicetree/bindings > schemas.json   # once, faster
+./bin/dte-cli validate board.dtb --schemas schemas.json --unmatched
+```
+
+`--schemas` adds binding schemas (a directory, or a file preprocessed with
+`dt-mk-schema -j`); `--unmatched` reports compatibles that no schema covers.
+With the core schemas alone, properties defined by device bindings (such as
+`local-mac-address`) have no known type, so dt-validate may report type errors
+for them; pass the kernel's bindings to avoid that. Exit status `2` means
+dt-validate could not be run. Set `DTE_DT_VALIDATE` to use a specific
+dt-validate. In the GUI: Tools > Validate with dt-schema.
+
 #### `diff <base_file> <overlay_file>`
 Compare two device tree files and show differences. Files may be any mix of
 DTB and DTS; a DTS and its compiled DTB compare as identical.

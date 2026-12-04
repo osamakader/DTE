@@ -36,6 +36,7 @@
 #include "DiffViewerWidget.h"
 #include "EditCommands.h"
 #include <QUndoStack>
+#include <thread>
 
 QT_BEGIN_NAMESPACE
 class QAction;
@@ -84,6 +85,11 @@ public:
     QString applyRemoveProperty(const std::shared_ptr<DeviceTreeNode>& node, const QString& name);
     // Applies an overlay file (.dtbo/.dtso) as one undoable step.
     QString applyOverlayFile(const QString& filename);
+
+    // Runs dt-validate in the background on a snapshot of the tree; the
+    // results are added to the Problems tab when it finishes.
+    void validateWithSchemas();
+    bool isSchemaValidationRunning() const { return schemaRunning_; }
 
     QUndoStack* undoStack() const { return undoStack_; }
     std::shared_ptr<DeviceTree> deviceTree() const { return deviceTree_; }
@@ -162,6 +168,7 @@ private slots:
     void onReferencedByActivated(QListWidgetItem* item);
     void applyOverlay();
     void openSystemDeviceTree();
+    void setBindingSchemas();
     void showHelp();
     
 private:
@@ -208,6 +215,16 @@ private:
     QAction* validateAction_;
     QAction* applyOverlayAction_ = nullptr;
     QAction* openSystemAction_ = nullptr;
+    QAction* schemaValidateAction_ = nullptr;
+    QAction* schemaUnmatchedAction_ = nullptr;
+
+    // dt-validate results for the current tree version
+    std::vector<ValidationIssue> schemaIssues_;
+    bool schemaRunning_ = false;
+    std::thread schemaThread_;
+    int treeGeneration_ = 0; // bumped on every load and edit
+    void onSchemaValidationDone(bool ok, std::vector<ValidationIssue> issues, const QString& error, int generation);
+    void treeChanged();
     
     QAction* aboutAction_;
     QAction* aboutQtAction_;

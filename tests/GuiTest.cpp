@@ -12,6 +12,10 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QStandardPaths>
+#include <QElapsedTimer>
+#include <QThread>
+#include <filesystem>
+#include <fstream>
 #include <QDir>
 #include "DeviceTreeParser.h"
 #include <QStatusBar>
@@ -725,6 +729,74 @@ TEST_F(GuiTest, DetailsColumnDecodesInterrupts) {
     // Double-click goes to the (first) controller
     emit props_->cellDoubleClicked(row, col);
     EXPECT_EQ(tree_->currentItem()->toolTip(0), "/interrupt-controller@1000");
+}
+
+namespace {
+// Stand-in dt-validate: optional delay, then one canned error at the root
+std::string writeFakeDtValidate(const QTemporaryDir& dir, int delayMs) {
+    const std::string script = dir.filePath("dt-validate").toStdString();
+    std::ofstream(script) << "#!/bin/sh\n"
+                             "sleep " << delayMs / 1000.0 << "\n"
+                             "out=; prev=; for a in \"$@\"; do [ \"$prev\" = --json-output ] && out=$a; prev=$a; done\n"
+                             "echo '[{\"level\": \"error\", \"node\": \"/\", \"property_path\": [], "
+                             "\"schema\": \"http://devicetree.org/schemas/root-node.yaml\", "
+                             "\"message\": \"schema says no\"}]' > \"$out\"\n";
+    std::filesystem::permissions(script, std::filesystem::perms::owner_all);
+    return script;
+}
+
+bool waitUntilIdle(MainWindow& w, int timeoutMs = 10000) {
+    QElapsedTimer t;
+    t.start();
+    while (w.isSchemaValidationRunning() && t.elapsed() < timeoutMs) {
+        QApplication::processEvents(QEventLoop::AllEvents, 20);
+        QThread::msleep(5);
+    }
+    QApplication::processEvents();
+    return !w.isSchemaValidationRunning();
+}
+} // namespace
+
+TEST_F(GuiTest, SchemaValidationAddsTaggedProblems) {
+    QTemporaryDir dir;
+    ::setenv("DTE_DT_VALIDATE", writeFakeDtValidate(dir, 0).c_str(), 1);
+    window_->loadDeviceTree(kBoard);
+    auto* problems = window_->findChild<QTableWidget*>("problemsTable");
+
+    actionNamed(window_.get(), "Validate with &dt-schema")->trigger();
+    EXPECT_TRUE(window_->isSchemaValidationRunning());
+    ASSERT_TRUE(waitUntilIdle(*window_));
+    ASSERT_EQ(problems->rowCount(), 1);
+    EXPECT_EQ(problems->item(0, 3)->text(), "schema says no (root-node.yaml)");
+    EXPECT_EQ(problems->item(0, 4)->text(), "dt-schema");
+    EXPECT_NE(window_->statusBar()->currentMessage().indexOf("1 error(s)"), -1);
+
+    // Built-in problems are listed with their own source
+    auto serial = nodeAt(*window_, "/soc/serial@10000000");
+    ASSERT_TRUE(window_->applySetProperty(serial, "reg", "reg", "<0x1>").isEmpty());
+    // ... and the edit invalidated the dt-schema results
+    ASSERT_EQ(problems->rowCount(), 1);
+    EXPECT_EQ(problems->item(0, 4)->text(), "built-in");
+    EXPECT_NE(window_->statusBar()->currentMessage().indexOf("dt-schema results cleared"), -1);
+    window_->undoStack()->setClean();
+    ::unsetenv("DTE_DT_VALIDATE");
+}
+
+TEST_F(GuiTest, SchemaResultsForAnOutdatedTreeAreDiscarded) {
+    QTemporaryDir dir;
+    ::setenv("DTE_DT_VALIDATE", writeFakeDtValidate(dir, 300).c_str(), 1);
+    window_->loadDeviceTree(kBoard);
+    window_->validateWithSchemas();
+    ASSERT_TRUE(window_->isSchemaValidationRunning());
+    // Edit while dt-validate is still running
+    ASSERT_TRUE(window_->applyAddNode(window_->deviceTree()->getRoot(), "late").isEmpty());
+    ASSERT_TRUE(waitUntilIdle(*window_));
+    EXPECT_NE(window_->statusBar()->currentMessage().indexOf("results discarded"), -1);
+    for (int r = 0; r < window_->findChild<QTableWidget*>("problemsTable")->rowCount(); ++r) {
+        EXPECT_NE(window_->findChild<QTableWidget*>("problemsTable")->item(r, 4)->text(), "dt-schema");
+    }
+    window_->undoStack()->setClean();
+    ::unsetenv("DTE_DT_VALIDATE");
 }
 
 TEST_F(GuiTest, Screenshot) {
