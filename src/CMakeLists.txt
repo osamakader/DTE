@@ -9,6 +9,7 @@ add_library(dte-core STATIC
     Addresses.cpp
     Interrupts.cpp
     Json.cpp
+    SchemaValidation.cpp
     Overlay.cpp
     DeviceTreeDiff.cpp
 )

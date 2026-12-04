@@ -28,6 +28,10 @@ std::string dtcExecutable();
 // Path or name of the C preprocessor: $DTE_CPP if set, otherwise "cpp".
 std::string cppExecutable();
 
+// Path or name of dt-validate (Python dtschema package): $DTE_DT_VALIDATE
+// if set, otherwise "dt-validate".
+std::string dtValidateExecutable();
+
 } // namespace DTE
 
 #endif // DTE_PROCESS_H

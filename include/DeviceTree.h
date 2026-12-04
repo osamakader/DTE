@@ -154,6 +154,7 @@ struct ValidationIssue {
     std::string path;      // node path
     std::string property;  // empty for node-level issues
     std::string message;
+    std::string source;    // empty for built-in checks, "dt-schema" for dt-validate
 
     bool isError() const { return severity == Severity::Error; }
     // "error: /path:property: message"

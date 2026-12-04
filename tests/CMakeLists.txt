@@ -22,6 +22,7 @@ add_executable(dte-tests
     AddressesTest.cpp
     InterruptsTest.cpp
     JsonTest.cpp
+    SchemaValidationTest.cpp
     ProcessTest.cpp
     PropertyTest.cpp
 )
@@ -53,6 +54,9 @@ if(DTC_EXECUTABLE)
 endif()
 if(FDTOVERLAY_EXECUTABLE)
     target_compile_definitions(dte-tests PRIVATE FDTOVERLAY_PATH="${FDTOVERLAY_EXECUTABLE}")
+endif()
+if(DT_VALIDATE_EXECUTABLE)
+    target_compile_definitions(dte-tests PRIVATE DT_VALIDATE_PATH="${DT_VALIDATE_EXECUTABLE}")
 endif()
 
 include(GoogleTest)

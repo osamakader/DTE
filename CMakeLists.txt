@@ -25,6 +25,8 @@ endif()
 # fdtoverlay (also from the device-tree-compiler package) is used by the
 # tests to cross-check overlay application
 find_program(FDTOVERLAY_EXECUTABLE fdtoverlay)
+# dt-validate (pip install dtschema) is optional; tests use it when found
+find_program(DT_VALIDATE_EXECUTABLE dt-validate)
 
 # Set compiler flags
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra -O2")

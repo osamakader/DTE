@@ -56,7 +56,7 @@ private:
 
     void add(ValidationIssue::Severity sev, const std::string& path, const std::string& prop,
              const std::string& msg) {
-        issues_.push_back({sev, path, prop, msg});
+        issues_.push_back({sev, path, prop, msg, {}});
     }
     void error(const std::string& path, const std::string& prop, const std::string& msg) {
         add(ValidationIssue::Severity::Error, path, prop, msg);

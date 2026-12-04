@@ -123,6 +123,11 @@ std::string dtcExecutable() {
     return (env && *env) ? env : "dtc";
 }
 
+std::string dtValidateExecutable() {
+    const char* env = std::getenv("DTE_DT_VALIDATE");
+    return (env && *env) ? env : "dt-validate";
+}
+
 std::string cppExecutable() {
     const char* env = std::getenv("DTE_CPP");
     return (env && *env) ? env : "cpp";
