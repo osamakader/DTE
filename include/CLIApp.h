@@ -53,7 +53,7 @@ private:
     void printHelp(const std::string& command = "") const;
     void printDeviceTreeInfo() const;
     // Prints check() results; returns true if there are no errors.
-    bool printValidationResults() const;
+    bool printValidationResults(const std::vector<ValidationIssue>& issues) const;
     void printDiffResults(const DeviceTreeDiff& diff) const;
     void printTree(const std::shared_ptr<DeviceTreeNode>& node, const std::string& prefix = "") const;
 

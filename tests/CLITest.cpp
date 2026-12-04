@@ -420,3 +420,35 @@ TEST_F(CLITest, DiffWritesOverlay) {
     EXPECT_NE(w.stderrData.find("/:model was removed; overlays cannot delete properties"), std::string::npos)
         << w.stderrData;
 }
+
+TEST_F(CLITest, ValidateWithDtSchema) {
+    // Stand-in dt-validate reporting one error
+    const auto script = tmp_.path() / "dt-validate";
+    std::ofstream(script) << "#!/bin/sh\n"
+                             "echo \"$@\" > \"$(dirname \"$0\")/args.txt\"\n"
+                             "out=; prev=; for a in \"$@\"; do [ \"$prev\" = --json-output ] && out=$a; prev=$a; done\n"
+                             "echo '[{\"level\": \"error\", \"node\": \"/\", \"property_path\": [], "
+                             "\"schema\": \"http://devicetree.org/schemas/root-node.yaml\", "
+                             "\"message\": \"bad root\"}]' > \"$out\"\n";
+    std::filesystem::permissions(script, std::filesystem::perms::owner_all);
+    ::setenv("DTE_DT_VALIDATE", script.c_str(), 1);
+
+    auto r = cli({"validate", kData + "/board.dts", "--schemas", "/k/bindings", "--unmatched"});
+    EXPECT_EQ(r.exitCode, 1);
+    EXPECT_NE(r.stdoutData.find("error: /: bad root (root-node.yaml) [dt-schema]"), std::string::npos) << r.stdoutData;
+    std::ifstream argsFile(tmp_.path() / "args.txt");
+    std::string args((std::istreambuf_iterator<char>(argsFile)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(args.rfind("-m -s /k/bindings --json-output", 0), 0u) << args;
+
+    auto j = cli({"--json", "validate", kData + "/board.dts", "--dt-schema"});
+    EXPECT_NE(j.stdoutData.find("\"source\": \"dt-schema\""), std::string::npos) << j.stdoutData;
+
+    // Without --dt-schema the tool is not run
+    EXPECT_EQ(cli({"validate", kData + "/board.dts"}).exitCode, 0);
+
+    ::setenv("DTE_DT_VALIDATE", "/nonexistent/dt-validate", 1);
+    auto missing = cli({"validate", kData + "/board.dts", "--dt-schema"});
+    EXPECT_EQ(missing.exitCode, 2);
+    EXPECT_NE(missing.stderrData.find("pip install dtschema"), std::string::npos);
+    ::unsetenv("DTE_DT_VALIDATE");
+}

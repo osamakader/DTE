@@ -3,6 +3,7 @@
 #include "Addresses.h"
 #include "Interrupts.h"
 #include "Escape.h"
+#include "SchemaValidation.h"
 #include <iostream>
 #include <iomanip>
 #include <algorithm>
@@ -182,7 +183,7 @@ void CLIApp::setupCommands() {
     CLICommand validateCmd;
     validateCmd.name = "validate";
     validateCmd.description = "Validate a device tree file";
-    validateCmd.usage = "validate <filename>";
+    validateCmd.usage = "validate <filename> [--dt-schema] [--schemas <path>] [--unmatched]";
     validateCmd.handler = [this](const std::vector<std::string>& args) { return handleValidate(args); };
     commands_["validate"] = validateCmd;
     
@@ -353,6 +354,16 @@ void CLIApp::printHelp(const std::string& command) const {
         std::cout << "ranges (like the kernel's of_translate_address) and listed by address.\n";
         std::cout << "Overlapping regions are flagged. Entries that cannot be translated (e.g.\n";
         std::cout << "devices on I2C/SPI buses) are listed separately with the reason.\n";
+    } else if (command == "validate") {
+        std::cout << "\nBuilt-in checks: names, required root properties, reg/ranges and unit\n";
+        std::cout << "addresses, phandles and references, interrupts, status, aliases.\n";
+        std::cout << "\n--dt-schema also runs dt-validate (pip install dtschema) with its core\n";
+        std::cout << "schemas; --schemas adds binding schemas (e.g. a kernel tree's\n";
+        std::cout << "Documentation/devicetree/bindings, or a dt-mk-schema -j file, which is\n";
+        std::cout << "faster); --unmatched reports compatibles no schema covers. Its findings are\n";
+        std::cout << "tagged [dt-schema].\n";
+        std::cout << "\n" << Colors::BOLD << "Exit status:" << Colors::RESET << "\n";
+        std::cout << "  0 no errors (warnings allowed), 1 errors, 2 dt-validate could not run\n";
     } else if (command == "get") {
         std::cout << "\nWith a property, prints its value in DTS syntax (nothing for an empty\n";
         std::cout << "property); without, lists the node's properties and its children (name/).\n";
@@ -395,7 +406,28 @@ int CLIApp::handleInfo(const std::vector<std::string>& args) {
     return EXIT_SUCCESS;
 }
 
-int CLIApp::handleValidate(const std::vector<std::string>& args) {
+int CLIApp::handleValidate(const std::vector<std::string>& rawArgs) {
+    // Options: --dt-schema, --schemas PATH, --unmatched (the last two imply
+    // --dt-schema)
+    std::vector<std::string> args;
+    bool dtSchema = false;
+    SchemaValidationOptions schemaOptions;
+    for (size_t i = 0; i < rawArgs.size(); ++i) {
+        const auto& a = rawArgs[i];
+        if (a == "--dt-schema") {
+            dtSchema = true;
+        } else if (a == "--unmatched") {
+            dtSchema = schemaOptions.unmatched = true;
+        } else if (a == "--schemas" && i + 1 < rawArgs.size()) {
+            dtSchema = true;
+            schemaOptions.schemaPath = rawArgs[++i];
+        } else if (a.rfind("--schemas=", 0) == 0) {
+            dtSchema = true;
+            schemaOptions.schemaPath = a.substr(10);
+        } else {
+            args.push_back(a);
+        }
+    }
     if (args.size() != 1) {
         printError("Usage: " + commands_["validate"].usage);
         return EXIT_FAILURE;
@@ -413,8 +445,20 @@ int CLIApp::handleValidate(const std::vector<std::string>& args) {
     if (!loadDeviceTree(filename)) {
         return EXIT_FAILURE;
     }
-    
-    return printValidationResults() ? EXIT_SUCCESS : EXIT_FAILURE;
+
+    auto issues = deviceTree_->check();
+    if (dtSchema) {
+        printInfo("Running dt-validate" +
+                  (schemaOptions.schemaPath.empty() ? std::string(" (core schemas)") : " with " + schemaOptions.schemaPath));
+        std::vector<ValidationIssue> schemaIssues;
+        std::string error;
+        if (!runSchemaValidation(*deviceTree_, schemaOptions, schemaIssues, &error)) {
+            printError(error);
+            return 2; // could not validate, as opposed to "invalid"
+        }
+        issues.insert(issues.end(), schemaIssues.begin(), schemaIssues.end());
+    }
+    return printValidationResults(issues) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
 // Exit status follows diff(1): 0 = identical, 1 = different, 2 = error.
@@ -723,10 +767,9 @@ void CLIApp::printDeviceTreeInfo() const {
     }
 }
 
-bool CLIApp::printValidationResults() const {
+bool CLIApp::printValidationResults(const std::vector<ValidationIssue>& issues) const {
     if (!deviceTree_) return false;
 
-    const auto issues = deviceTree_->check();
     if (json_) {
         using detail::jsonQuote;
         size_t errors = 0;
@@ -738,7 +781,8 @@ bool CLIApp::printValidationResults() const {
             std::cout << (k ? ", " : "") << "{\"severity\": " << jsonQuote(i.isError() ? "error" : "warning")
                       << ", \"path\": " << jsonQuote(i.path) << ", \"property\": "
                       << (i.property.empty() ? "null" : jsonQuote(i.property)) << ", \"message\": "
-                      << jsonQuote(i.message) << "}";
+                      << jsonQuote(i.message) << ", \"source\": " << jsonQuote(i.source.empty() ? "builtin" : i.source)
+                      << "}";
         }
         std::cout << "]}\n";
         return errors == 0;
@@ -750,7 +794,9 @@ bool CLIApp::printValidationResults() const {
         std::cout << color << Colors::BOLD << (issue.isError() ? "error" : "warning") << Colors::RESET
                   << ": " << issue.path;
         if (!issue.property.empty()) std::cout << ":" << Colors::CYAN << issue.property << Colors::RESET;
-        std::cout << ": " << issue.message << "\n";
+        std::cout << ": " << issue.message;
+        if (!issue.source.empty()) std::cout << " [" << issue.source << "]";
+        std::cout << "\n";
     }
 
     const size_t warnings = issues.size() - errors;
