@@ -9,7 +9,7 @@
 #include <cassert>
 #include <cstdint>
 #include <iterator>
-#include <regex>
+#include <cctype>
 #include <cerrno>
 #include <filesystem>
 #include <cstdlib>
@@ -400,12 +400,25 @@ std::string directoryOf(const std::string& filename) {
 } // namespace
 
 bool DTSParser::needsPreprocessing(const std::string& filename) {
-    static const std::regex directive(
-        R"(^\s*#\s*(include|define|undef|if|ifdef|ifndef|elif|else|endif|error|warning|pragma|line)\b)");
+    // A line of the form `  #  directive ...` (but not #address-cells etc.)
+    static const char* const directives[] = {"include", "define", "undef", "if",    "ifdef", "ifndef",
+                                             "elif",    "else",   "endif", "error", "warning", "pragma",
+                                             "line"};
     std::ifstream file(filename);
     std::string line;
     while (std::getline(file, line)) {
-        if (std::regex_search(line, directive)) return true;
+        size_t i = line.find_first_not_of(" \t");
+        if (i == std::string::npos || line[i] != '#') continue;
+        i = line.find_first_not_of(" \t", i + 1);
+        if (i == std::string::npos) continue;
+        size_t end = i;
+        while (end < line.size() && (std::isalnum(static_cast<unsigned char>(line[end])) || line[end] == '_')) ++end;
+        const bool wordEnds = end == line.size() || !(std::isalnum(static_cast<unsigned char>(line[end])) ||
+                                                      line[end] == '-' || line[end] == '_' || line[end] == ',');
+        const std::string word = line.substr(i, end - i);
+        for (const char* d : directives) {
+            if (word == d && wordEnds) return true;
+        }
     }
     return false;
 }

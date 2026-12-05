@@ -1226,8 +1226,10 @@ int CLIApp::handleIrqs(const std::vector<std::string>& args) {
 
     // Sort each controller's lines; mark lines shared with the previous
     // entry (same cells apart from the trigger/flags cell)
-    auto lineOf = [](const std::vector<uint32_t>& spec) {
-        return spec.size() >= 2 ? std::vector<uint32_t>(spec.begin(), spec.end() - 1) : spec;
+    auto sameLine = [](const std::vector<uint32_t>& a, const std::vector<uint32_t>& b) {
+        if (a.size() != b.size()) return false;
+        const size_t n = a.size() >= 2 ? a.size() - 1 : a.size(); // ignore the flags cell
+        return std::equal(a.begin(), a.begin() + static_cast<std::ptrdiff_t>(n), b.begin());
     };
     std::map<std::string, std::vector<std::string>> sharedWith;
     size_t total = 0, shared = 0;
@@ -1237,7 +1239,7 @@ int CLIApp::handleIrqs(const std::vector<std::string>& args) {
         auto& marks = sharedWith[controller];
         marks.assign(lines.size(), "");
         for (size_t i = 1; i < lines.size(); ++i) {
-            if (lineOf(lines[i - 1].specifier) == lineOf(lines[i].specifier)) {
+            if (sameLine(lines[i - 1].specifier, lines[i].specifier)) {
                 marks[i] = lines[i - 1].user;
                 ++shared;
             }
