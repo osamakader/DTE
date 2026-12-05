@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  DEPENDENCIES: >-
+    cmake g++ make qt6-base-dev libgl-dev libgtest-dev device-tree-compiler
+    nlohmann-json3-dev libyaml-cpp-dev desktop-file-utils libxml2-utils
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: release
+            cmake-args: -DCMAKE_BUILD_TYPE=Release
+          - name: sanitizers
+            cmake-args: -DCMAKE_BUILD_TYPE=Debug -DDTE_SANITIZE=ON
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends $DEPENDENCIES
+
+      - name: Configure
+        run: cmake -S . -B build ${{ matrix.cmake-args }}
+
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+          # Qt keeps some global state alive until exit
+          ASAN_OPTIONS: detect_leaks=0
+        run: ctest --test-dir build --output-on-failure --timeout 120
+
+      - name: CLI smoke test
+        run: ./test_cli.sh build/bin/dte-cli
+
+      - name: Install
+        run: |
+          cmake --install build --prefix "$RUNNER_TEMP/prefix"
+          find "$RUNNER_TEMP/prefix" -type f | sort
+
+  dt-schema:
+    name: dt-schema
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          # pylibfdt (a dtschema dependency) is built from source here
+          sudo apt-get install -y --no-install-recommends $DEPENDENCIES python3-venv python3-dev swig
+          python3 -m venv "$RUNNER_TEMP/dtschema"
+          "$RUNNER_TEMP/dtschema/bin/pip" install dtschema
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -DDT_VALIDATE_EXECUTABLE="$RUNNER_TEMP/dtschema/bin/dt-validate"
+          cmake --build build -j"$(nproc)"
+
+      - name: Test against dt-validate
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build --output-on-failure --timeout 120 -R "Schema|DtValidate"

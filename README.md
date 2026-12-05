@@ -1,5 +1,7 @@
 # Device Tree Explorer
 
+[![CI](https://github.com/osamakader/DTE/actions/workflows/ci.yml/badge.svg)](https://github.com/osamakader/DTE/actions/workflows/ci.yml)
+
 A modern C++ and Qt application for visualizing and editing Device Tree (DTB/DTS) files with both GUI and CLI interfaces.
 
 ## Features
@@ -59,40 +61,46 @@ and its `include/` subdirectory are on the include path. Set `DTE_DTC` or
 ### Building from Source
 
 ```bash
-# Clone the repository
 git clone https://github.com/osamakader/DTE.git
 cd DTE
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j"$(nproc)"
+ctest --test-dir build              # optional, needs GoogleTest
 
-# Create build directory
-mkdir -p build && cd build
-
-# Configure with CMake
-cmake ..
-
-# Build
-make -j$(nproc)
-
-# Install (optional)
-sudo make install
+# Install (binaries, desktop entry, icons, MIME globs for .dtbo/.dtso)
+sudo cmake --install build          # default prefix /usr/local
 ```
+
+After installing, Device Tree Explorer appears in the desktop's application
+menu and can be used to open `.dtb`/`.dts` files from the file manager.
+`./build.sh` wraps these steps (`./build.sh`, `./build.sh test`,
+`./build.sh install`).
 
 ### Dependencies
 
+Required: a C++20 compiler, CMake 3.16+, Qt 6 (Core, Gui, Widgets), and the
+device tree compiler `dtc` at runtime (for DTS input and `convert`).
+Optional: GoogleTest (tests), nlohmann-json and yaml-cpp (tests parse the
+exported JSON/YAML with them), `cpp` (DTS files using `#include`),
+`fdtoverlay` (overlay cross-check tests), and `dt-validate` from
+`pip install dtschema` (schema validation; where no `pylibfdt` wheel exists,
+pip builds it and needs `swig` and the Python headers, e.g.
+`apt install swig python3-dev`).
+
 #### Ubuntu/Debian
 ```bash
-sudo apt update
-sudo apt install build-essential cmake qt6-base-dev qt6-base-dev-tools \
-                 device-tree-compiler pkg-config
+sudo apt install cmake g++ make qt6-base-dev libgl-dev device-tree-compiler \
+                 libgtest-dev nlohmann-json3-dev libyaml-cpp-dev
 ```
 
 #### Fedora/RHEL
 ```bash
-sudo dnf install gcc-c++ cmake qt6-qtbase-devel device-tree-compiler pkg-config
+sudo dnf install gcc-c++ cmake qt6-qtbase-devel dtc gtest-devel json-devel yaml-cpp-devel
 ```
 
 #### Arch Linux
 ```bash
-sudo pacman -S base-devel cmake qt6-base device-tree-compiler pkg-config
+sudo pacman -S base-devel cmake qt6-base dtc gtest nlohmann-json yaml-cpp
 ```
 
 ## Usage
@@ -437,28 +445,17 @@ The application provides comprehensive error handling:
 ### Project Structure
 ```
 DTE/
-├── CMakeLists.txt          # Main build configuration
-├── include/                # Public headers
-│   ├── DeviceTree.h       # Core data structures
-│   ├── DeviceTreeParser.h # Parser interfaces
-│   ├── DeviceTreeDiff.h   # Diff functionality
-│   ├── MainWindow.h       # GUI interface
-│   └── CLIApp.h          # CLI interface
-├── src/                   # GUI implementation
-│   ├── CMakeLists.txt
-│   ├── main.cpp          # GUI entry point
-│   ├── DeviceTree.cpp    # Core implementation
-│   ├── DeviceTreeParser.cpp # Parser implementation
-│   ├── DeviceTreeDiff.cpp   # Diff implementation
-│   ├── MainWindow.cpp    # GUI implementation
-│   └── ...
-├── cli/                   # CLI implementation
-│   ├── CMakeLists.txt
-│   ├── main.cpp          # CLI entry point
-│   └── CLIApp.cpp        # CLI implementation
-└── resources/            # Application resources
-    ├── icons/            # Application icons
-    └── translations/     # Localization files
+├── include/, src/        # Core library (dte-core, no Qt): model, DTB/DTS/directory
+│                         #   parsers, writers, diff, validation, references,
+│                         #   addresses, interrupts, overlays, dt-schema runner;
+│                         #   GUI widgets (dte-gui) and the GUI's main.cpp
+├── cli/                  # dte-cli (CLIApp is also used by the GUI's --cli mode)
+├── tests/                # GoogleTest suites, test data, offscreen GUI tests
+├── resources/            # Desktop entry, MIME globs, app icon (SVG + PNGs), Qt resources
+├── tools/make_icon.py    # Generates the app icon SVG and PNGs
+├── .github/workflows/    # CI: release and sanitizer builds, dt-schema tests
+├── build.sh              # Build / test / install helper
+└── test_cli.sh           # CLI smoke test
 ```
 
 ### Building for Development
