@@ -72,3 +72,17 @@ if(DTC_EXECUTABLE)
     target_compile_definitions(dte-gui-tests PRIVATE DTC_PATH="${DTC_EXECUTABLE}")
 endif()
 gtest_discover_tests(dte-gui-tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# Desktop integration files
+find_program(DESKTOP_FILE_VALIDATE desktop-file-validate)
+if(DESKTOP_FILE_VALIDATE)
+    add_test(NAME DesktopFileIsValid
+             COMMAND ${DESKTOP_FILE_VALIDATE} ${PROJECT_SOURCE_DIR}/resources/device-tree-explorer.desktop)
+endif()
+find_program(XMLLINT xmllint)
+if(XMLLINT)
+    add_test(NAME MimePackageIsWellFormed
+             COMMAND ${XMLLINT} --noout ${PROJECT_SOURCE_DIR}/resources/device-tree-explorer.xml)
+    add_test(NAME IconSvgIsWellFormed
+             COMMAND ${XMLLINT} --noout ${PROJECT_SOURCE_DIR}/resources/icons/device-tree-explorer.svg)
+endif()

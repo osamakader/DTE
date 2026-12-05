@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- shared-mime-info already defines text/x-devicetree-binary (*.dtb, magic)
+     and text/x-devicetree-source (*.dts, *.dtsi); add the overlay extensions. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="text/x-devicetree-binary">
+    <glob pattern="*.dtbo"/>
+  </mime-type>
+  <mime-type type="text/x-devicetree-source">
+    <glob pattern="*.dtso"/>
+  </mime-type>
+</mime-info>

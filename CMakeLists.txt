@@ -56,16 +56,19 @@ if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
 
-# Install targets
-install(TARGETS DeviceTreeExplorer DESTINATION bin)
-install(TARGETS dte-cli DESTINATION bin)
+# Installation (standard GNU layout; e.g. cmake --install build --prefix /usr)
+include(GNUInstallDirs)
+install(TARGETS DeviceTreeExplorer dte-cli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
-# Install desktop file if it exists
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/resources/DeviceTreeExplorer.desktop)
-    install(FILES resources/DeviceTreeExplorer.desktop DESTINATION share/applications)
-endif()
-
-# Install icons if they exist
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/resources/icons)
-    install(DIRECTORY resources/icons DESTINATION share/DeviceTreeExplorer)
-endif() 
+# Desktop integration: launcher, icon theme entries, MIME globs for overlays
+install(FILES resources/device-tree-explorer.desktop
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES resources/device-tree-explorer.xml
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/mime/packages)
+install(FILES resources/icons/device-tree-explorer.svg
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+foreach(size 16 24 32 48 64 128 256)
+    install(FILES resources/icons/device-tree-explorer-${size}.png
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
+            RENAME device-tree-explorer.png)
+endforeach()

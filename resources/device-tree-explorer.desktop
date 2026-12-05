@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Device Tree Explorer
+GenericName=Device Tree Editor
+Comment=Browse, edit, compare and validate Devicetree (DTB/DTS) files
+Exec=DeviceTreeExplorer %f
+TryExec=DeviceTreeExplorer
+Icon=device-tree-explorer
+Terminal=false
+Categories=Development;Electronics;Qt;
+Keywords=devicetree;dtb;dts;dtc;overlay;fdt;embedded;linux;
+MimeType=text/x-devicetree-binary;text/x-devicetree-source;
