@@ -201,9 +201,13 @@ TEST_F(GuiBinaryHeadlessTest, ArgumentErrors) {
     EXPECT_EQ(r.exitCode, 1);
     EXPECT_NE(r.stderrData.find("needs an output file"), std::string::npos) << r.stderrData;
 
+    // --version and --help must not need a display
     r = gui({"--version"});
-    EXPECT_EQ(r.exitCode, 0);
+    EXPECT_EQ(r.exitCode, 0) << r.stderrData;
     EXPECT_NE(r.stdoutData.find("Device Tree Explorer 1.0.0"), std::string::npos);
+    r = gui({"--help"});
+    EXPECT_EQ(r.exitCode, 0) << r.stderrData;
+    EXPECT_NE(r.stdoutData.find("--cli <dte-cli arguments>"), std::string::npos) << r.stdoutData;
 }
 
 TEST_F(CLITest, RefsCommand) {

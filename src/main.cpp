@@ -56,6 +56,10 @@ struct Options {
 bool wantsHeadless(int argc, char* argv[]) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
+        // --help/--version only print text and must work without a display
+        if (a == "--help" || a == "-h" || a == "--help-all" || a == "--version" || a == "-v") {
+            return true;
+        }
         if (a == "--validate" || a == "-e" || a == "--export" || a.rfind("--export=", 0) == 0 ||
             (a.size() > 2 && a.rfind("-e", 0) == 0 && a[1] == 'e')) {
             return true;
