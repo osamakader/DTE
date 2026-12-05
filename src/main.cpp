@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QIcon>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -131,6 +132,13 @@ int runHeadless(int argc, char* argv[]) {
 int runGui(int argc, char* argv[]) {
     QApplication app(argc, argv);
     setApplicationInfo();
+    // Matches the installed .desktop file (window icon on Wayland, grouping)
+    QGuiApplication::setDesktopFileName("device-tree-explorer");
+    QIcon icon;
+    for (int size : {16, 24, 32, 48, 64, 128, 256}) {
+        icon.addFile(QString(":/icons/device-tree-explorer-%1.png").arg(size), QSize(size, size));
+    }
+    QApplication::setWindowIcon(icon);
 
     QTranslator qtTranslator;
     if (qtTranslator.load("qt_" + QLocale::system().name(), QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
