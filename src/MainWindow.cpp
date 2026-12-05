@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <QApplication>
+#include <QStyle>
 #include <QTimer>
 #include <QSet>
 #include <QMenu>
@@ -143,9 +144,17 @@ void MainWindow::dropEvent(QDropEvent* event) {
     }
 }
 
+namespace {
+// Icon from the desktop's icon theme (freedesktop names), or Qt's built-in
+// standard icon where the theme has none.
+QIcon themedIcon(const char* name, QStyle::StandardPixmap fallback) {
+    return QIcon::fromTheme(QString::fromLatin1(name), QApplication::style()->standardIcon(fallback));
+}
+} // namespace
+
 void MainWindow::createActions() {
     // File actions
-    openAction_ = new QAction(QIcon(":/icons/open.png"), "&Open...", this);
+    openAction_ = new QAction(themedIcon("document-open", QStyle::SP_DialogOpenButton), "&Open...", this);
     openAction_->setShortcut(QKeySequence::Open);
     openAction_->setStatusTip("Open a device tree file");
     connect(openAction_, &QAction::triggered, this, static_cast<void (MainWindow::*)()>(&MainWindow::openFile));
@@ -160,17 +169,17 @@ void MainWindow::createActions() {
     }
     connect(openSystemAction_, &QAction::triggered, this, &MainWindow::openSystemDeviceTree);
 
-    saveAction_ = new QAction(QIcon(":/icons/save.png"), "&Save", this);
+    saveAction_ = new QAction(themedIcon("document-save", QStyle::SP_DialogSaveButton), "&Save", this);
     saveAction_->setShortcut(QKeySequence::Save);
     saveAction_->setStatusTip("Save the current device tree");
     connect(saveAction_, &QAction::triggered, this, &MainWindow::saveFile);
     
-    saveAsAction_ = new QAction(QIcon(":/icons/save_as.png"), "Save &As...", this);
+    saveAsAction_ = new QAction(themedIcon("document-save-as", QStyle::SP_DialogSaveButton), "Save &As...", this);
     saveAsAction_->setShortcut(QKeySequence::SaveAs);
     saveAsAction_->setStatusTip("Save the current device tree as...");
     connect(saveAsAction_, &QAction::triggered, this, &MainWindow::saveFileAs);
     
-    exportAction_ = new QAction(QIcon(":/icons/export.png"), "&Export...", this);
+    exportAction_ = new QAction(themedIcon("document-export", QStyle::SP_FileDialogDetailedView), "&Export...", this);
     exportAction_->setStatusTip("Export device tree to different format");
     connect(exportAction_, &QAction::triggered, this, &MainWindow::exportAsJSON);
     
@@ -182,14 +191,16 @@ void MainWindow::createActions() {
     // Edit actions
     undoAction_ = undoStack_->createUndoAction(this, "&Undo");
     undoAction_->setShortcut(QKeySequence::Undo);
+    undoAction_->setIcon(themedIcon("edit-undo", QStyle::SP_ArrowBack));
     redoAction_ = undoStack_->createRedoAction(this, "&Redo");
     redoAction_->setShortcut(QKeySequence::Redo);
+    redoAction_->setIcon(themedIcon("edit-redo", QStyle::SP_ArrowForward));
 
-    addNodeAction_ = new QAction(QIcon(":/icons/add_node.png"), "Add &Node...", this);
+    addNodeAction_ = new QAction(themedIcon("list-add", QStyle::SP_FileDialogNewFolder), "Add &Node...", this);
     addNodeAction_->setStatusTip("Add a child node to the selected node");
     connect(addNodeAction_, &QAction::triggered, this, &MainWindow::addNode);
     
-    removeNodeAction_ = new QAction(QIcon(":/icons/remove_node.png"), "Remove &Node", this);
+    removeNodeAction_ = new QAction(themedIcon("list-remove", QStyle::SP_TrashIcon), "Remove &Node", this);
     removeNodeAction_->setStatusTip("Remove the selected node");
     connect(removeNodeAction_, &QAction::triggered, this, &MainWindow::removeNode);
 
@@ -197,44 +208,44 @@ void MainWindow::createActions() {
     renameNodeAction_->setStatusTip("Rename the selected node");
     connect(renameNodeAction_, &QAction::triggered, this, &MainWindow::renameNode);
     
-    addPropertyAction_ = new QAction(QIcon(":/icons/add_property.png"), "Add &Property...", this);
+    addPropertyAction_ = new QAction(themedIcon("document-new", QStyle::SP_FileIcon), "Add &Property...", this);
     addPropertyAction_->setStatusTip("Add a new property");
     connect(addPropertyAction_, &QAction::triggered, this, &MainWindow::addProperty);
     
-    removePropertyAction_ = new QAction(QIcon(":/icons/remove_property.png"), "Remove &Property", this);
+    removePropertyAction_ = new QAction(themedIcon("edit-delete", QStyle::SP_TrashIcon), "Remove &Property", this);
     removePropertyAction_->setStatusTip("Remove the selected property");
     connect(removePropertyAction_, &QAction::triggered, this, &MainWindow::removeProperty);
     
-    editPropertyAction_ = new QAction(QIcon(":/icons/edit_property.png"), "&Edit Property...", this);
+    editPropertyAction_ = new QAction(themedIcon("document-edit", QStyle::SP_FileDialogInfoView), "&Edit Property...", this);
     editPropertyAction_->setStatusTip("Edit the selected property");
     connect(editPropertyAction_, &QAction::triggered, this, &MainWindow::editProperty);
     
     // View actions
-    expandAllAction_ = new QAction(QIcon(":/icons/expand.png"), "&Expand All", this);
+    expandAllAction_ = new QAction(themedIcon("zoom-in", QStyle::SP_ArrowDown), "&Expand All", this);
     expandAllAction_->setStatusTip("Expand all nodes");
     connect(expandAllAction_, &QAction::triggered, this, &MainWindow::expandAll);
     
-    collapseAllAction_ = new QAction(QIcon(":/icons/collapse.png"), "&Collapse All", this);
+    collapseAllAction_ = new QAction(themedIcon("zoom-out", QStyle::SP_ArrowUp), "&Collapse All", this);
     collapseAllAction_->setStatusTip("Collapse all nodes");
     connect(collapseAllAction_, &QAction::triggered, this, &MainWindow::collapseAll);
     
-    findAction_ = new QAction(QIcon(":/icons/find.png"), "&Find...", this);
+    findAction_ = new QAction(themedIcon("edit-find", QStyle::SP_FileDialogContentsView), "&Find...", this);
     findAction_->setShortcut(QKeySequence::Find);
     findAction_->setStatusTip("Find nodes or properties");
     connect(findAction_, &QAction::triggered, this, &MainWindow::findNode);
     
-    findNextAction_ = new QAction(QIcon(":/icons/find_next.png"), "Find &Next", this);
+    findNextAction_ = new QAction(themedIcon("go-down", QStyle::SP_ArrowDown), "Find &Next", this);
     findNextAction_->setShortcut(QKeySequence::FindNext);
     findNextAction_->setStatusTip("Find next occurrence");
     connect(findNextAction_, &QAction::triggered, this, &MainWindow::findNext);
     
-    findPreviousAction_ = new QAction(QIcon(":/icons/find_prev.png"), "Find &Previous", this);
+    findPreviousAction_ = new QAction(themedIcon("go-up", QStyle::SP_ArrowUp), "Find &Previous", this);
     findPreviousAction_->setShortcut(QKeySequence::FindPrevious);
     findPreviousAction_->setStatusTip("Find previous occurrence");
     connect(findPreviousAction_, &QAction::triggered, this, &MainWindow::findPrevious);
     
     // Diff actions
-    diffAction_ = new QAction(QIcon(":/icons/diff.png"), "&Diff...", this);
+    diffAction_ = new QAction(themedIcon("view-split-left-right", QStyle::SP_FileDialogDetailedView), "&Diff...", this);
     diffAction_->setStatusTip("Compare with another device tree");
     connect(diffAction_, &QAction::triggered, this, static_cast<void (MainWindow::*)()>(&MainWindow::openDiffFile));
     
@@ -251,7 +262,7 @@ void MainWindow::createActions() {
     connect(schemaUnmatchedAction_, &QAction::toggled, this,
             [this](bool on) { settings_.setValue("dtschema/unmatched", on); });
 
-    validateAction_ = new QAction(QIcon(":/icons/validate.png"), "&Validate", this);
+    validateAction_ = new QAction(themedIcon("dialog-ok-apply", QStyle::SP_DialogApplyButton), "&Validate", this);
     validateAction_->setStatusTip("Validate the current device tree");
     connect(validateAction_, &QAction::triggered, this, &MainWindow::validate);
     
@@ -264,7 +275,7 @@ void MainWindow::createActions() {
     aboutQtAction_->setStatusTip("About Qt");
     connect(aboutQtAction_, &QAction::triggered, this, &MainWindow::aboutQt);
     
-    helpAction_ = new QAction(QIcon(":/icons/help.png"), "&Help", this);
+    helpAction_ = new QAction(themedIcon("help-contents", QStyle::SP_DialogHelpButton), "&Help", this);
     helpAction_->setShortcut(QKeySequence::HelpContents);
     helpAction_->setStatusTip("Show help");
     connect(helpAction_, &QAction::triggered, this, &MainWindow::showHelp);
