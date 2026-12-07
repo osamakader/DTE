@@ -76,6 +76,30 @@ menu and can be used to open `.dtb`/`.dts` files from the file manager.
 `./build.sh` wraps these steps (`./build.sh`, `./build.sh test`,
 `./build.sh install`).
 
+### Packages and releases
+
+Tagged versions are published on the
+[releases page](https://github.com/osamakader/DTE/releases) with a Debian
+package (built on Ubuntu 24.04), a binary tarball and a source tarball:
+
+```bash
+sudo apt install ./device-tree-explorer_1.0.0_amd64.deb
+```
+
+To build packages yourself (the `.deb` needs `dpkg-dev` and `file`):
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j"$(nproc)"
+cd build && cpack -G DEB    # or TGZ; -DDTE_PACKAGE_MAINTAINER="..." sets the maintainer
+```
+
+To cut a release, set the version in `project(... VERSION x.y.z)` in
+`CMakeLists.txt` (the single source for `--version`, the About dialog and the
+packages), then push a matching tag: `git tag vx.y.z && git push origin vx.y.z`.
+The release workflow checks that tag and version agree, runs the tests,
+installs the built package to check it, and creates the GitHub release.
+
 ### Dependencies
 
 Required: a C++20 compiler, CMake 3.16+, Qt 6 (Core, Gui, Widgets), and the
