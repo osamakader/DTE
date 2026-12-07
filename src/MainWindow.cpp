@@ -3,6 +3,7 @@
 #include "DtsValue.h"
 #include "Overlay.h"
 #include "SchemaValidation.h"
+#include "Version.h"
 #include "PropertyDialog.h"
 
 #include <functional>
@@ -1031,14 +1032,14 @@ void MainWindow::onTreeEdited(const std::shared_ptr<DeviceTreeNode>& focus, cons
 
 void MainWindow::about() {
     QMessageBox::about(this, "About Device Tree Explorer",
-        "<h3>Device Tree Explorer v1.0.0</h3>"
-        "<p>A modern C++ and Qt application for visualizing and editing Device Tree files.</p>"
-        "<p>Features:</p>"
+        "<h3>Device Tree Explorer v" DTE_VERSION "</h3>"
+        "<p>A C++ and Qt application for exploring, editing and checking Devicetree files.</p>"
         "<ul>"
-        "<li>Visualize and edit Device Tree (DTB/DTS) files</li>"
-        "<li>Diff two DTBs/DTS to see changes</li>"
-        "<li>Export parsed tree as JSON/YAML</li>"
-        "<li>Cross-platform support</li>"
+        "<li>DTB, DTS (with #include) and the live /proc/device-tree</li>"
+        "<li>Editing with undo/redo; save as DTS or DTB</li>"
+        "<li>phandle references, reg/ranges address translation and interrupts decoded</li>"
+        "<li>Diff, overlays (apply and generate), validation incl. dt-schema</li>"
+        "<li>Export to JSON/YAML; dte-cli for scripts and CI</li>"
         "</ul>"
         "<p>Copyright (c) 2024 DTE Project</p>");
 }

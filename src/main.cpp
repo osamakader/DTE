@@ -16,13 +16,14 @@
 #include <vector>
 
 #include "CLIApp.h"
+#include "Version.h"
 #include "MainWindow.h"
 
 namespace {
 
 void setApplicationInfo() {
     QCoreApplication::setApplicationName("Device Tree Explorer");
-    QCoreApplication::setApplicationVersion("1.0.0");
+    QCoreApplication::setApplicationVersion(DTE_VERSION);
     QCoreApplication::setOrganizationName("DTE Project");
     QCoreApplication::setOrganizationDomain("dte-project.org");
 }

@@ -1,4 +1,5 @@
 #include "CLIApp.h"
+#include "Version.h"
 #include "Overlay.h"
 #include "Addresses.h"
 #include "Interrupts.h"
@@ -289,7 +290,7 @@ void CLIApp::printUsage() const {
 }
 
 void CLIApp::printVersion() const {
-    std::cout << Colors::BOLD << "Device Tree Explorer CLI v1.0.0" << Colors::RESET << "\n";
+    std::cout << Colors::BOLD << "Device Tree Explorer CLI v" DTE_VERSION << Colors::RESET << "\n";
     std::cout << "Copyright (c) 2024 DTE Project\n";
     std::cout << "Built with modern C++ and Qt6\n";
 }
