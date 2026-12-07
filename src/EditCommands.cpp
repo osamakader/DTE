@@ -79,7 +79,7 @@ SetPropertyCommand::SetPropertyCommand(std::shared_ptr<DeviceTreeNode> node, con
     if (!oldName.empty()) {
         const int idx = node_->propertyIndex(oldName);
         if (idx >= 0) {
-            old_ = node_->getProperties()[static_cast<size_t>(idx)];
+            old_.emplace(node_->getProperties()[static_cast<size_t>(idx)]);
             index_ = static_cast<size_t>(idx);
         }
     }
@@ -112,12 +112,20 @@ void SetPropertyCommand::undo() {
 
 // RemovePropertyCommand
 
+namespace {
+// Copy of the named property (copy-constructed rather than assigned: GCC 15
+// at -O3 reports a false -Wfree-nonheap-object for std::variant assignment)
+DeviceTreeProperty propertyNamed(const DeviceTreeNode& node, const std::string& name) {
+    const auto* p = node.findProperty(name);
+    return p ? *p : DeviceTreeProperty(name, std::string());
+}
+} // namespace
+
 RemovePropertyCommand::RemovePropertyCommand(std::shared_ptr<DeviceTreeNode> node, const std::string& name,
                                              EditNotify notify)
-    : node_(std::move(node)), notify_(std::move(notify)) {
+    : node_(std::move(node)), property_(propertyNamed(*node_, name)), notify_(std::move(notify)) {
     const int idx = node_->propertyIndex(name);
     index_ = static_cast<size_t>(std::max(0, idx));
-    if (idx >= 0) property_ = node_->getProperties()[static_cast<size_t>(idx)];
     setText(QString("Remove property '%1'").arg(q(name)));
 }
 
