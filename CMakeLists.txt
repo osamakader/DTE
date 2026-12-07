@@ -76,3 +76,33 @@ foreach(size 16 24 32 48 64 128 256)
             DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
             RENAME device-tree-explorer.png)
 endforeach()
+
+# Documentation and license, where Debian-style packages expect them
+install(FILES README.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/device-tree-explorer)
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/device-tree-explorer RENAME copyright)
+
+# Packages: `cpack -G DEB` / `cpack -G TGZ` in the build directory
+# (the release workflow builds them for tagged versions)
+set(DTE_PACKAGE_MAINTAINER "DTE Project" CACHE STRING "Maintainer field of the Debian package")
+set(CPACK_PACKAGE_NAME "device-tree-explorer")
+set(CPACK_PACKAGE_VENDOR "DTE Project")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Explore, edit, compare and validate Devicetree (DTB/DTS) files")
+set(CPACK_PACKAGE_DESCRIPTION "Device Tree Explorer is a Qt GUI and a command-line tool (dte-cli) for
+Devicetree files: DTB, DTS and the live /proc/device-tree. It edits trees with
+undo/redo, decodes phandle references, addresses and interrupts, compares
+trees, applies and generates overlays, and validates against the
+specification and dt-schema bindings.")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/osamakader/DTE")
+set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+set(CPACK_RESOURCE_FILE_LICENSE ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE)
+set(CPACK_STRIP_FILES ON)
+set(CPACK_GENERATOR "TGZ")
+set(CPACK_DEBIAN_PACKAGE_MAINTAINER ${DTE_PACKAGE_MAINTAINER})
+set(CPACK_DEBIAN_PACKAGE_SECTION "devel")
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON) # library dependencies from the binaries
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "device-tree-compiler")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "cpp")
+set(CPACK_SOURCE_GENERATOR "TGZ")
+set(CPACK_SOURCE_IGNORE_FILES "/\\\\.git/" "/build[^/]*/" "/docs/ROADMAP\\\\.md$")
+include(CPack)
