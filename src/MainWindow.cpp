@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <QApplication>
+#include <QFontDatabase>
 #include <QStyle>
 #include <QTimer>
 #include <QSet>
@@ -421,10 +422,15 @@ void MainWindow::createCentralWidget() {
     detailTabs_->addTab(propertiesPage_, "Properties");
     
     // Source tab
-    sourceView_ = new QTextEdit();
+    // QPlainTextEdit handles large documents far better than QTextEdit
+    sourceView_ = new QPlainTextEdit();
     sourceView_->setReadOnly(true);
-    sourceView_->setFont(QFont("Monospace", 10));
+    sourceView_->setLineWrapMode(QPlainTextEdit::NoWrap);
+    sourceView_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     detailTabs_->addTab(sourceView_, "Source");
+    connect(detailTabs_, &QTabWidget::currentChanged, this, [this]() {
+        if (sourceDirty_ && detailTabs_->currentWidget() == sourceView_) updateSourceView();
+    });
     
     // Diff tab
     diffViewer_ = new DiffViewerWidget();
@@ -1330,9 +1336,17 @@ void MainWindow::onReferencedByActivated(QListWidgetItem* item) {
 void MainWindow::updateSourceView() {
     if (!deviceTree_) {
         sourceView_->clear();
+        sourceDirty_ = false;
+        return;
+    }
+    // Writing the whole tree as DTS is costly for large trees: only do it
+    // while the Source tab is visible, otherwise when it is next shown.
+    if (detailTabs_->currentWidget() != sourceView_) {
+        sourceDirty_ = true;
         return;
     }
     sourceView_->setPlainText(QString::fromStdString(deviceTree_->exportAsDTS()));
+    sourceDirty_ = false;
 }
 
 void MainWindow::setModified(bool modified) {

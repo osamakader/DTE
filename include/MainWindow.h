@@ -2,7 +2,7 @@
 
 #include <QMainWindow>
 #include <QTreeWidget>
-#include <QTextEdit>
+#include <QPlainTextEdit>
 #include <QSplitter>
 #include <QTabWidget>
 #include <QMenuBar>
@@ -180,7 +180,8 @@ private:
     QWidget* propertiesPage_ = nullptr;   // property table + "Referenced by"
     QLabel* referencedByLabel_ = nullptr;
     QListWidget* referencedByList_ = nullptr;
-    QTextEdit* sourceView_;
+    QPlainTextEdit* sourceView_;
+    bool sourceDirty_ = false; // regenerated when the Source tab is shown
     DiffViewerWidget* diffViewer_;
     QTableWidget* problemsTable_;
     bool problemsShown_ = false;

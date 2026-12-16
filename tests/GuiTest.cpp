@@ -27,7 +27,7 @@
 #include "PropertyDialog.h"
 #include "DtsValue.h"
 #include <QTabWidget>
-#include <QTextEdit>
+#include <QPlainTextEdit>
 #include <QTreeWidget>
 
 #include <cstdlib>
@@ -57,7 +57,7 @@ protected:
         window_->resize(1100, 700);
         tree_ = window_->findChild<QTreeWidget*>();
         props_ = window_->findChild<PropertyTableWidget*>();
-        source_ = window_->findChild<QTextEdit*>();
+        source_ = window_->findChild<QPlainTextEdit*>();
         ASSERT_TRUE(tree_ && props_ && source_);
 #endif
     }
@@ -65,7 +65,13 @@ protected:
     std::unique_ptr<MainWindow> window_;
     QTreeWidget* tree_ = nullptr;
     PropertyTableWidget* props_ = nullptr;
-    QTextEdit* source_ = nullptr;
+    QPlainTextEdit* source_ = nullptr;
+
+    // The Source tab is regenerated lazily, when it is shown
+    QString sourceText() {
+        window_->findChild<QTabWidget*>()->setCurrentWidget(source_);
+        return source_->toPlainText();
+    }
 };
 
 } // namespace
@@ -131,7 +137,7 @@ TEST_F(GuiTest, OnlyValueColumnIsEditable) {
 
 TEST_F(GuiTest, SourceViewShowsDts) {
     window_->loadDeviceTree(kBoard);
-    const QString text = source_->toPlainText();
+    const QString text = sourceText();
     EXPECT_TRUE(text.startsWith("/dts-v1/;"));
     EXPECT_TRUE(text.contains("/memreserve/ 0x88000000 0x100000;"));
     EXPECT_TRUE(text.contains("clock-frequency = <0x1c2000>;"));
@@ -364,7 +370,7 @@ TEST_F(GuiTest, AddNodeUndoRedo) {
     EXPECT_TRUE(window_->isModified());
     EXPECT_TRUE(window_->windowTitle().endsWith("*"));
     EXPECT_EQ(stack->undoText(), "Add node 'watchdog@3000'");
-    EXPECT_TRUE(source_->toPlainText().contains("watchdog@3000 {"));
+    EXPECT_TRUE(sourceText().contains("watchdog@3000 {"));
 
     stack->undo();
     EXPECT_EQ(childNames(soc), (std::vector<std::string>{"interrupt-controller@1000", "serial@10000000",
@@ -645,7 +651,7 @@ TEST_F(GuiTest, ApplyOverlayIsOneUndoableStep) {
     EXPECT_TRUE(window_->deviceTree()->findNodeByPath("/before")); // earlier edit kept
     EXPECT_NE(window_->statusBar()->currentMessage().indexOf("Applied overlay.dtso"), -1);
     EXPECT_TRUE(findChildItem(findChildItem(tree_->topLevelItem(0), "soc"), "sensor@4000"));
-    EXPECT_TRUE(source_->toPlainText().contains("sensor@4000 {"));
+    EXPECT_TRUE(sourceText().contains("sensor@4000 {"));
 
     stack->undo();
     EXPECT_EQ(window_->deviceTree()->getRoot(), beforeRoot);
@@ -797,6 +803,17 @@ TEST_F(GuiTest, SchemaResultsForAnOutdatedTreeAreDiscarded) {
     }
     window_->undoStack()->setClean();
     ::unsetenv("DTE_DT_VALIDATE");
+}
+
+TEST_F(GuiTest, SourceViewFollowsEditsWhileVisible) {
+    window_->loadDeviceTree(kBoard);
+    EXPECT_TRUE(sourceText().contains("model = \"ACME Widget Board\";"));
+    // Source tab now visible: an edit that keeps it visible updates it
+    // right away (property edits switch to the Properties tab instead)
+    ASSERT_TRUE(window_->applyAddNode(window_->deviceTree()->getRoot(), "visible-edit").isEmpty());
+    EXPECT_EQ(window_->findChild<QTabWidget*>()->currentWidget(), source_);
+    EXPECT_TRUE(source_->toPlainText().contains("visible-edit {"));
+    window_->undoStack()->setClean();
 }
 
 TEST_F(GuiTest, Screenshot) {
