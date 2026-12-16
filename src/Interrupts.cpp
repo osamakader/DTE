@@ -1,6 +1,7 @@
 #include "Interrupts.h"
 
 #include <cstdio>
+#include <memory>
 
 namespace DTE {
 
@@ -36,14 +37,14 @@ std::vector<uint32_t> cellsOf(const std::shared_ptr<DeviceTreeNode>& n, const ch
     return p && p->isCells() ? p->getValueAsCells() : std::vector<uint32_t>{};
 }
 
-std::shared_ptr<DeviceTreeNode> byPhandle(const DeviceTree& tree, const std::shared_ptr<DeviceTreeNode>& n) {
+std::shared_ptr<DeviceTreeNode> byPhandle(const PhandleIndex& index, const std::shared_ptr<DeviceTreeNode>& n) {
     uint32_t ph = 0;
-    return singleCell(n, "interrupt-parent", ph) ? tree.findNodeByPhandle(ph) : nullptr;
+    return singleCell(n, "interrupt-parent", ph) ? index.find(ph) : nullptr;
 }
 
 // Follows the interrupt from `parent` (with `specifier` and the child's
 // unit address `unit`) through nexus nodes to an interrupt controller.
-void resolve(const DeviceTree& tree, std::shared_ptr<DeviceTreeNode> parent, std::vector<uint32_t> specifier,
+void resolve(const PhandleIndex& index, std::shared_ptr<DeviceTreeNode> parent, std::vector<uint32_t> specifier,
              std::vector<uint32_t> unit, InterruptSpec& out) {
     for (int depth = 0; depth < kMaxDepth; ++depth) {
         if (!parent) {
@@ -93,7 +94,7 @@ void resolve(const DeviceTree& tree, std::shared_ptr<DeviceTreeNode> parent, std
             for (size_t i = 0; i < key.size(); ++i) {
                 if ((key[i] ^ map[pos + i]) & mask[i]) equal = false;
             }
-            auto next = tree.findNodeByPhandle(map[pos + key.size()]);
+            auto next = index.find(map[pos + key.size()]);
             if (!next) {
                 out.problem = parent->getFullPath() + ": interrupt-map refers to phandle " +
                               hex(map[pos + key.size()]) + ", which no node has";
@@ -155,12 +156,15 @@ bool isGic(const DeviceTreeNode& controller) {
 
 } // namespace
 
-std::shared_ptr<DeviceTreeNode> interruptParentOf(const DeviceTree& tree, const std::shared_ptr<DeviceTreeNode>& node) {
+std::shared_ptr<DeviceTreeNode> interruptParentOf(const DeviceTree& tree, const std::shared_ptr<DeviceTreeNode>& node,
+                                                  const PhandleIndex* index) {
     // Like of_irq_find_parent(): follow interrupt-parent, else the tree
     // parent, until a node with #interrupt-cells
+    std::unique_ptr<PhandleIndex> own;
+    if (!index) index = (own = std::make_unique<PhandleIndex>(tree)).get();
     auto child = node;
     for (int depth = 0; child && depth < 256; ++depth) {
-        auto p = prop(child, "interrupt-parent") ? byPhandle(tree, child) : child->getParent();
+        auto p = prop(child, "interrupt-parent") ? byPhandle(*index, child) : child->getParent();
         if (!p) return nullptr;
         if (prop(p, "#interrupt-cells")) return p;
         child = p;
@@ -169,8 +173,10 @@ std::shared_ptr<DeviceTreeNode> interruptParentOf(const DeviceTree& tree, const 
 }
 
 bool decodeInterrupts(const DeviceTree& tree, const std::shared_ptr<DeviceTreeNode>& node,
-                      std::vector<InterruptSpec>& out, std::string* error) {
+                      std::vector<InterruptSpec>& out, std::string* error, const PhandleIndex* indexIn) {
     out.clear();
+    std::unique_ptr<PhandleIndex> own;
+    const PhandleIndex& phandles = indexIn ? *indexIn : *(own = std::make_unique<PhandleIndex>(tree));
     std::vector<std::string> names;
     if (const auto* n = prop(node, "interrupt-names")) names = n->getValueAsStrings();
     const std::vector<uint32_t> unit = cellsOf(node, "reg");
@@ -181,7 +187,7 @@ bool decodeInterrupts(const DeviceTree& tree, const std::shared_ptr<DeviceTreeNo
 
     if (prop(node, "interrupts-extended")) {
         size_t index = 0;
-        for (const auto& ref : tree.referencesIn(node, "interrupts-extended")) {
+        for (const auto& ref : tree.referencesIn(node, "interrupts-extended", phandles)) {
             InterruptSpec spec;
             spec.index = index;
             spec.property = "interrupts-extended";
@@ -189,7 +195,7 @@ bool decodeInterrupts(const DeviceTree& tree, const std::shared_ptr<DeviceTreeNo
             if (!ref.problem.empty()) {
                 spec.problem = ref.problem;
             } else {
-                resolve(tree, ref.target, ref.args, unit, spec);
+                resolve(phandles, ref.target, ref.args, unit, spec);
             }
             out.push_back(spec);
             ++index;
@@ -201,12 +207,12 @@ bool decodeInterrupts(const DeviceTree& tree, const std::shared_ptr<DeviceTreeNo
     if (!interrupts) return fail("no 'interrupts' or 'interrupts-extended' property");
     if (!interrupts->isCells()) return fail("'interrupts' must be a list of cells");
 
-    auto parent = interruptParentOf(tree, node);
+    auto parent = interruptParentOf(tree, node, &phandles);
     if (!parent) {
         // Point at an interrupt-parent that was skipped for lacking #interrupt-cells
         for (auto n = node; n; n = n->getParent()) {
             if (!prop(n, "interrupt-parent")) continue;
-            if (auto target = byPhandle(tree, n); target && !prop(target, "#interrupt-cells")) {
+            if (auto target = byPhandle(phandles, n); target && !prop(target, "#interrupt-cells")) {
                 return fail("no interrupt parent found: interrupt-parent " + target->getFullPath() +
                             " has no #interrupt-cells");
             }
@@ -228,7 +234,7 @@ bool decodeInterrupts(const DeviceTree& tree, const std::shared_ptr<DeviceTreeNo
         spec.index = i / intCells;
         spec.property = "interrupts";
         if (spec.index < names.size()) spec.name = names[spec.index];
-        resolve(tree, parent,
+        resolve(phandles, parent,
                 std::vector<uint32_t>(cells.begin() + static_cast<std::ptrdiff_t>(i),
                                       cells.begin() + static_cast<std::ptrdiff_t>(i + intCells)),
                 unit, spec);

@@ -5,6 +5,7 @@
 #include <vector>
 #include <map>
 #include <memory>
+#include <unordered_map>
 #include <variant>
 #include <cstdint>
 
@@ -147,6 +148,20 @@ struct PhandleReference {
     std::string problem;
 };
 
+class DeviceTree;
+
+// phandle -> node lookup built once, for repeated lookups:
+// DeviceTree::findNodeByPhandle() scans the whole tree on every call.
+// It reflects the tree at construction; rebuild it after changes.
+class PhandleIndex {
+public:
+    explicit PhandleIndex(const DeviceTree& tree);
+    std::shared_ptr<DeviceTreeNode> find(uint32_t phandle) const;
+
+private:
+    std::unordered_map<uint32_t, std::shared_ptr<DeviceTreeNode>> nodes_;
+};
+
 // A problem found by DeviceTree::check()
 struct ValidationIssue {
     enum class Severity { Error, Warning };
@@ -233,6 +248,8 @@ public:
     // Decoded references held by one property (empty if it holds none).
     std::vector<PhandleReference> referencesIn(const std::shared_ptr<DeviceTreeNode>& node,
                                                const std::string& property) const;
+    std::vector<PhandleReference> referencesIn(const std::shared_ptr<DeviceTreeNode>& node,
+                                               const std::string& property, const PhandleIndex& index) const;
     // True if check() finds no errors (warnings are allowed).
     bool validate() const;
     

@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstdlib>
 
 using namespace DTE;
@@ -159,3 +160,37 @@ TEST_F(InterruptsFromDts, FixtureValidatesCleanly) {
     EXPECT_EQ(issues, std::vector<std::string>{});
 }
 #endif
+
+// Guards against quadratic behaviour (each lookup rebuilding the phandle
+// table made validating a 50,000-node tree take minutes). The bound is
+// generous so slow sanitizer builds pass; the old code took ~35 s here.
+TEST(InterruptsPerformance, LargeTreeValidatesQuickly) {
+    DeviceTree tree;
+    auto root = tree.getRoot();
+    root->addProperty(DeviceTreeProperty("#address-cells", Cells{1}));
+    root->addProperty(DeviceTreeProperty("#size-cells", Cells{1}));
+    root->addProperty(DeviceTreeProperty("interrupt-parent", Cells{1}));
+    auto gic = node("intc");
+    gic->addProperty(DeviceTreeProperty("interrupt-controller", std::string()));
+    gic->addProperty(DeviceTreeProperty("#interrupt-cells", Cells{2}));
+    gic->addProperty(DeviceTreeProperty("phandle", Cells{1}));
+    root->addChild(gic);
+    for (int i = 0; i < 20000; ++i) {
+        auto dev = node("dev" + std::to_string(i));
+        dev->addProperty(DeviceTreeProperty("interrupts", Cells{static_cast<uint32_t>(i % 900), 4}));
+        root->addChild(dev);
+    }
+
+    const auto start = std::chrono::steady_clock::now();
+    const auto issues = tree.check();
+    PhandleIndex index(tree);
+    size_t decoded = 0;
+    for (const auto& child : root->getChildren()) {
+        std::vector<InterruptSpec> specs;
+        if (decodeInterrupts(tree, child, specs, nullptr, &index)) decoded += specs.size();
+    }
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+
+    EXPECT_EQ(decoded, 20000u);
+    EXPECT_LT(seconds, 10.0) << "validation and interrupt decoding of 20000 nodes took " << seconds << " s";
+}

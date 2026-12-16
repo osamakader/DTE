@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <functional>
 #include <map>
+#include <unordered_map>
 
 namespace DTE {
 
@@ -83,7 +84,7 @@ std::string hex(uint32_t v) {
     return buf;
 }
 
-using PhandleMap = std::map<uint32_t, std::shared_ptr<DeviceTreeNode>>;
+using PhandleMap = std::unordered_map<uint32_t, std::shared_ptr<DeviceTreeNode>>;
 
 PhandleMap buildPhandleMap(const std::shared_ptr<DeviceTreeNode>& root) {
     PhandleMap map;
@@ -100,8 +101,10 @@ PhandleMap buildPhandleMap(const std::shared_ptr<DeviceTreeNode>& root) {
     return map;
 }
 
+using PhandleLookup = std::function<std::shared_ptr<DeviceTreeNode>(uint32_t)>;
+
 void decodeProperty(const std::shared_ptr<DeviceTreeNode>& node, const DeviceTreeProperty& prop,
-                    const RefSpec& spec, const PhandleMap& phandles, std::vector<PhandleReference>& out) {
+                    const RefSpec& spec, const PhandleLookup& lookup, std::vector<PhandleReference>& out) {
     auto entry = [&](size_t index, uint32_t ph) {
         PhandleReference r;
         r.source = node;
@@ -133,13 +136,13 @@ void decodeProperty(const std::shared_ptr<DeviceTreeNode>& node, const DeviceTre
             continue;
         }
         auto r = entry(i, ph);
-        auto it = phandles.find(ph);
-        if (it == phandles.end()) {
+        auto target = lookup(ph);
+        if (!target) {
             r.problem = "refers to phandle " + hex(ph) + ", which no node has";
             out.push_back(r);
             return;
         }
-        r.target = it->second;
+        r.target = target;
 
         size_t argc = 0;
         if (spec.cellsName) {
@@ -176,20 +179,29 @@ bool isInSubtree(const std::shared_ptr<DeviceTreeNode>& node, const DeviceTreeNo
 
 } // namespace
 
+PhandleIndex::PhandleIndex(const DeviceTree& tree) : nodes_(buildPhandleMap(tree.getRoot())) {}
+
+std::shared_ptr<DeviceTreeNode> PhandleIndex::find(uint32_t phandle) const {
+    auto it = nodes_.find(phandle);
+    return it == nodes_.end() ? nullptr : it->second;
+}
+
 std::shared_ptr<DeviceTreeNode> DeviceTree::findNodeByPhandle(uint32_t phandle) const {
-    auto map = buildPhandleMap(root_);
-    auto it = map.find(phandle);
-    return it == map.end() ? nullptr : it->second;
+    return PhandleIndex(*this).find(phandle);
 }
 
 std::vector<PhandleReference> DeviceTree::references() const {
     std::vector<PhandleReference> out;
     if (!root_) return out;
     const auto phandles = buildPhandleMap(root_);
+    const PhandleLookup lookup = [&](uint32_t ph) {
+        auto it = phandles.find(ph);
+        return it == phandles.end() ? nullptr : it->second;
+    };
     std::function<void(const std::shared_ptr<DeviceTreeNode>&)> walk = [&](const std::shared_ptr<DeviceTreeNode>& n) {
         for (const auto& prop : n->getProperties()) {
             if (const auto* spec = specFor(prop.getName())) {
-                decodeProperty(n, prop, *spec, phandles, out);
+                decodeProperty(n, prop, *spec, lookup, out);
             }
         }
         for (const auto& c : n->getChildren()) walk(c);
@@ -220,7 +232,20 @@ std::vector<PhandleReference> DeviceTree::referencesIn(const std::shared_ptr<Dev
     const auto* prop = static_cast<const DeviceTreeNode&>(*node).findProperty(property);
     const auto* spec = specFor(property);
     if (prop && spec) {
-        decodeProperty(node, *prop, *spec, buildPhandleMap(root_), out);
+        const PhandleIndex index(*this);
+        return referencesIn(node, property, index);
+    }
+    return out;
+}
+
+std::vector<PhandleReference> DeviceTree::referencesIn(const std::shared_ptr<DeviceTreeNode>& node,
+                                                       const std::string& property, const PhandleIndex& index) const {
+    std::vector<PhandleReference> out;
+    if (!node) return out;
+    const auto* prop = static_cast<const DeviceTreeNode&>(*node).findProperty(property);
+    const auto* spec = specFor(property);
+    if (prop && spec) {
+        decodeProperty(node, *prop, *spec, [&](uint32_t ph) { return index.find(ph); }, out);
     }
     return out;
 }

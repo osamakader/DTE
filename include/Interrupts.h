@@ -26,13 +26,17 @@ struct InterruptSpec {
 
 // The node's interrupt parent (the node whose #interrupt-cells applies to
 // its `interrupts`), or nullptr.
-std::shared_ptr<DeviceTreeNode> interruptParentOf(const DeviceTree& tree, const std::shared_ptr<DeviceTreeNode>& node);
+// `index` (optional) avoids rebuilding the phandle lookup on every call
+// when decoding many nodes.
+std::shared_ptr<DeviceTreeNode> interruptParentOf(const DeviceTree& tree, const std::shared_ptr<DeviceTreeNode>& node,
+                                                  const PhandleIndex* index = nullptr);
 
 // Decodes `interrupts` (or, if present, `interrupts-extended`) of `node`.
 // Entries that cannot be resolved carry a `problem`. Returns false and
 // sets `error` if the property itself cannot be split into specifiers.
 bool decodeInterrupts(const DeviceTree& tree, const std::shared_ptr<DeviceTreeNode>& node,
-                      std::vector<InterruptSpec>& out, std::string* error = nullptr);
+                      std::vector<InterruptSpec>& out, std::string* error = nullptr,
+                      const PhandleIndex* index = nullptr);
 
 // "SPI 33 (hwirq 65), level high" for ARM GICs, "line 5, edge falling" for
 // two-cell controllers, otherwise the raw cells.

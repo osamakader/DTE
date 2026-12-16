@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 
 namespace DTE {
@@ -32,6 +33,7 @@ class Checker {
 public:
     std::vector<ValidationIssue> run(const DeviceTree& tree) {
         tree_ = &tree;
+        phandleIndex_ = std::make_unique<PhandleIndex>(tree); // built once for all nodes
         const auto root = tree.getRoot();
         // Problems found while decoding phandle references, by source node
         for (auto& ref : tree.references()) {
@@ -53,6 +55,7 @@ private:
     std::shared_ptr<DeviceTreeNode> root_;
     std::multimap<const DeviceTreeNode*, PhandleReference> referenceProblems_;
     const DeviceTree* tree_ = nullptr;
+    std::unique_ptr<PhandleIndex> phandleIndex_;
 
     void add(ValidationIssue::Severity sev, const std::string& path, const std::string& prop,
              const std::string& msg) {
@@ -279,7 +282,7 @@ private:
         if (!n.findProperty("interrupts") && !n.findProperty("interrupts-extended")) return;
         std::vector<InterruptSpec> specs;
         std::string err;
-        if (!decodeInterrupts(*tree_, node, specs, &err)) {
+        if (!decodeInterrupts(*tree_, node, specs, &err, phandleIndex_.get())) {
             error(path, n.findProperty("interrupts-extended") ? "interrupts-extended" : "interrupts", err);
             return;
         }

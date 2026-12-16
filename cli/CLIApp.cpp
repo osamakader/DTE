@@ -1201,13 +1201,14 @@ int CLIApp::handleIrqs(const std::vector<std::string>& args) {
     };
     std::map<std::string, std::vector<Line>> byController;
     std::vector<std::string> unresolved;
+    const PhandleIndex phandles(*deviceTree_); // one lookup table for all nodes
 
     std::function<void(const std::shared_ptr<DeviceTreeNode>&)> walk = [&](const std::shared_ptr<DeviceTreeNode>& n) {
         const auto& node = static_cast<const DeviceTreeNode&>(*n);
         if (node.findProperty("interrupts") || node.findProperty("interrupts-extended")) {
             std::vector<InterruptSpec> specs;
             std::string error;
-            if (!decodeInterrupts(*deviceTree_, n, specs, &error)) {
+            if (!decodeInterrupts(*deviceTree_, n, specs, &error, &phandles)) {
                 unresolved.push_back(n->getFullPath() + "  " + error);
             }
             for (const auto& spec : specs) {
