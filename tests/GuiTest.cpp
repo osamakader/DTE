@@ -12,9 +12,11 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QStandardPaths>
+#include <QTest>
 #include <QElapsedTimer>
 #include <QThread>
 #include <filesystem>
+#include <map>
 #include <fstream>
 #include <QDir>
 #include "DeviceTreeParser.h"
@@ -814,6 +816,95 @@ TEST_F(GuiTest, SourceViewFollowsEditsWhileVisible) {
     EXPECT_EQ(window_->findChild<QTabWidget*>()->currentWidget(), source_);
     EXPECT_TRUE(source_->toPlainText().contains("visible-edit {"));
     window_->undoStack()->setClean();
+}
+
+TEST_F(GuiTest, ShortcutsAreUniqueApartFromWidgetScopedDelete) {
+    std::map<QString, QStringList> byKeys;
+    for (const auto& [keys, what] : window_->shortcutList()) byKeys[keys] << what;
+    for (const auto& [keys, whats] : byKeys) {
+        if (keys == QKeySequence(QKeySequence::Delete).toString(QKeySequence::NativeText)) {
+            EXPECT_EQ(whats.size(), 2) << whats.join(", ").toStdString(); // node (tree) and property (table)
+            continue;
+        }
+        EXPECT_EQ(whats.size(), 1) << keys.toStdString() << " is used by: " << whats.join(", ").toStdString();
+    }
+    // The help lists the editing shortcuts
+    QStringList all;
+    for (const auto& [keys, what] : window_->shortcutList()) all << keys + " " + what;
+    const QString joined = all.join("\n");
+    EXPECT_TRUE(joined.contains("F2 Rename Node (in the tree)")) << joined.toStdString();
+    EXPECT_TRUE(joined.contains("Ctrl+Shift+N Add Node")) << joined.toStdString();
+    EXPECT_TRUE(joined.contains("F7 Validate")) << joined.toStdString();
+    EXPECT_TRUE(joined.contains("Ctrl+4 Show the Problems tab")) << joined.toStdString();
+}
+
+namespace {
+// Shortcuts need a visible, active window with keyboard focus in place
+void activate(MainWindow& w, QWidget* focus) {
+    w.show();
+    w.activateWindow();
+    ASSERT_TRUE(QTest::qWaitForWindowActive(&w));
+    focus->setFocus();
+    QApplication::processEvents();
+    ASSERT_TRUE(focus->hasFocus());
+}
+} // namespace
+
+TEST_F(GuiTest, DeleteKeyActsOnTheFocusedWidget) {
+    window_->loadDeviceTree(kBoard);
+    auto cpusItem = [&]() { return findChildItem(tree_->topLevelItem(0), "cpus"); }; // items are rebuilt by edits
+    tree_->setCurrentItem(findChildItem(cpusItem(), "cpu@1"));
+    activate(*window_, tree_);
+
+    QTest::keyClick(tree_, Qt::Key_Delete); // the tree has focus: removes the node
+    EXPECT_FALSE(window_->deviceTree()->findNodeByPath("/cpus/cpu@1"));
+    EXPECT_EQ(window_->undoStack()->undoText(), "Remove node 'cpu@1'");
+
+    tree_->setCurrentItem(findChildItem(cpusItem(), "cpu@0"));
+    auto cpu0 = window_->deviceTree()->findNodeByPath("/cpus/cpu@0");
+    ASSERT_EQ(props_->node(), cpu0);
+    props_->selectRow(cpu0->propertyIndex("compatible"));
+    props_->setFocus();
+    QApplication::processEvents();
+    QTest::keyClick(props_, Qt::Key_Delete); // the table has focus: removes the property
+    EXPECT_FALSE(cpu0->findProperty("compatible"));
+    EXPECT_TRUE(window_->deviceTree()->findNodeByPath("/cpus/cpu@0")); // not the node
+    EXPECT_EQ(window_->undoStack()->undoText(), "Remove property 'compatible'");
+
+    QTest::keyClick(window_.get(), Qt::Key_Z, Qt::ControlModifier); // undo
+    EXPECT_TRUE(cpu0->findProperty("compatible"));
+    window_->undoStack()->setClean();
+}
+
+TEST_F(GuiTest, F2RenamesOnlyInTheTree) {
+    window_->loadDeviceTree(kBoard);
+    auto cpu0 = window_->deviceTree()->findNodeByPath("/cpus/cpu@0");
+    tree_->setCurrentItem(findChildItem(findChildItem(tree_->topLevelItem(0), "cpus"), "cpu@0"));
+    activate(*window_, props_);
+    // In the property table F2 starts editing the value, not renaming the node
+    props_->setCurrentCell(cpu0->propertyIndex("reg"), PropertyTableWidget::ValueColumn);
+    QTest::keyClick(props_, Qt::Key_F2);
+    // An inline editor inside the table now has the focus
+    auto* editor = qobject_cast<QLineEdit*>(QApplication::focusWidget());
+    ASSERT_TRUE(editor);
+    EXPECT_TRUE(props_->isAncestorOf(editor));
+    EXPECT_EQ(editor->text(), "<0x0>");
+    EXPECT_EQ(window_->undoStack()->count(), 0);
+}
+
+TEST_F(GuiTest, TabShortcutsAndF7) {
+    window_->loadDeviceTree(kBoard);
+    auto* tabs = window_->findChild<QTabWidget*>();
+    activate(*window_, tree_);
+    QTest::keyClick(window_.get(), Qt::Key_2, Qt::ControlModifier);
+    EXPECT_EQ(tabs->currentWidget(), source_);
+    EXPECT_TRUE(source_->toPlainText().startsWith("/dts-v1/;")); // regenerated on show
+    QTest::keyClick(window_.get(), Qt::Key_F7);
+    EXPECT_EQ(tabs->currentWidget(), window_->findChild<QTableWidget*>("problemsTable"));
+    QTest::keyClick(window_.get(), Qt::Key_1, Qt::ControlModifier);
+    EXPECT_EQ(tabs->currentIndex(), 0);
+    QTest::keyClick(window_.get(), Qt::Key_0, Qt::ControlModifier);
+    EXPECT_TRUE(tree_->hasFocus());
 }
 
 TEST_F(GuiTest, Screenshot) {

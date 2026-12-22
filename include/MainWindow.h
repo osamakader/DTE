@@ -96,6 +96,8 @@ public:
     // Node of the selected tree item, or nullptr.
     std::shared_ptr<DeviceTreeNode> selectedNode() const;
     bool isModified() const { return isModified_; }
+    // (keys, description) for every action with a keyboard shortcut
+    QList<QPair<QString, QString>> shortcutList() const;
     // "source : property" for every reference into `node` (and, with
     // subtree, its descendants) from outside that subtree. Used to warn
     // before edits that would leave them dangling.
@@ -134,6 +136,7 @@ private slots:
     void showPropertyView();
     void showSourceView();
     void showDiffView();
+    void showProblemsView();
     
     // Search operations
     void findNode();
@@ -230,6 +233,8 @@ private:
     QAction* aboutAction_;
     QAction* aboutQtAction_;
     QAction* helpAction_;
+    // View > tab switching (Ctrl+0..4)
+    QList<QAction*> tabActions_;
     
     // Data
     std::shared_ptr<DeviceTree> deviceTree_;

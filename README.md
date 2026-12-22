@@ -150,6 +150,20 @@ undo/redo, follow phandle references, compare two trees, apply overlays
 (Tools > Apply Overlay, undoable), validate (Tools > Validate, results in the
 Problems tab) and save as DTS or DTB.
 
+Keyboard shortcuts (Help > Help lists them all):
+
+| Keys | Action |
+|---|---|
+| Ctrl+F, Enter / Shift+Enter | Find, next / previous match |
+| Ctrl+Shift+N / Ctrl+Shift+P | Add child node / add property |
+| F2 | Rename node (tree) or edit value in place (property table) |
+| Ctrl+E | Edit property in a dialog |
+| Delete | Remove node (tree) or property (property table) |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
+| Ctrl+D / Ctrl+Shift+O | Compare with a file / apply an overlay |
+| F7 / Shift+F7 | Validate / validate with dt-schema |
+| Ctrl+0 … Ctrl+4 | Focus the tree; show Properties, Source, Diff, Problems |
+
 The GUI binary also works headless, without a display:
 ```bash
 # Export or validate and exit (same output and exit codes as dte-cli)

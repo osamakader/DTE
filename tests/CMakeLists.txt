@@ -64,7 +64,8 @@ gtest_discover_tests(dte-tests)
 
 # Offscreen GUI smoke tests
 add_executable(dte-gui-tests GuiTest.cpp)
-target_link_libraries(dte-gui-tests PRIVATE dte-gui GTest::gtest)
+find_package(Qt6 REQUIRED COMPONENTS Test)
+target_link_libraries(dte-gui-tests PRIVATE dte-gui GTest::gtest Qt6::Test)
 target_compile_definitions(dte-gui-tests PRIVATE
     TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
 )

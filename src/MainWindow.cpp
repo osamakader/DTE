@@ -100,6 +100,11 @@ MainWindow::MainWindow(QWidget* parent)
     connect(propertyTable_, &QWidget::customContextMenuRequested, this, &MainWindow::showPropertyContextMenu);
     connect(propertyTable_, &QTableWidget::cellDoubleClicked, this, &MainWindow::onPropertyCellDoubleClicked);
     connect(propertyTable_, &QTableWidget::itemSelectionChanged, this, &MainWindow::updateEditActions);
+    // Widget-scoped shortcuts: Delete/F2 act on the tree or the property
+    // table, whichever has the keyboard focus
+    treeWidget_->addAction(removeNodeAction_);
+    treeWidget_->addAction(renameNodeAction_);
+    propertyTable_->addAction(removePropertyAction_);
     connect(problemsTable_, &QTableWidget::cellDoubleClicked, this, &MainWindow::onProblemDoubleClicked);
     connect(referencedByList_, &QListWidget::itemActivated, this, &MainWindow::onReferencedByActivated);
     updateEditActions();
@@ -200,26 +205,37 @@ void MainWindow::createActions() {
 
     addNodeAction_ = new QAction(themedIcon("list-add", QStyle::SP_FileDialogNewFolder), "Add &Node...", this);
     addNodeAction_->setStatusTip("Add a child node to the selected node");
+    addNodeAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
     connect(addNodeAction_, &QAction::triggered, this, &MainWindow::addNode);
     
     removeNodeAction_ = new QAction(themedIcon("list-remove", QStyle::SP_TrashIcon), "Remove &Node", this);
     removeNodeAction_->setStatusTip("Remove the selected node");
+    // Delete acts on whichever of tree / property table has focus
+    removeNodeAction_->setShortcut(QKeySequence::Delete);
+    removeNodeAction_->setShortcutContext(Qt::WidgetShortcut);
     connect(removeNodeAction_, &QAction::triggered, this, &MainWindow::removeNode);
 
     renameNodeAction_ = new QAction("Re&name Node...", this);
     renameNodeAction_->setStatusTip("Rename the selected node");
+    // F2 renames in the tree; in the property table it edits a value
+    renameNodeAction_->setShortcut(QKeySequence(Qt::Key_F2));
+    renameNodeAction_->setShortcutContext(Qt::WidgetShortcut);
     connect(renameNodeAction_, &QAction::triggered, this, &MainWindow::renameNode);
     
     addPropertyAction_ = new QAction(themedIcon("document-new", QStyle::SP_FileIcon), "Add &Property...", this);
     addPropertyAction_->setStatusTip("Add a new property");
+    addPropertyAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
     connect(addPropertyAction_, &QAction::triggered, this, &MainWindow::addProperty);
     
     removePropertyAction_ = new QAction(themedIcon("edit-delete", QStyle::SP_TrashIcon), "Remove &Property", this);
     removePropertyAction_->setStatusTip("Remove the selected property");
+    removePropertyAction_->setShortcut(QKeySequence::Delete);
+    removePropertyAction_->setShortcutContext(Qt::WidgetShortcut);
     connect(removePropertyAction_, &QAction::triggered, this, &MainWindow::removeProperty);
     
     editPropertyAction_ = new QAction(themedIcon("document-edit", QStyle::SP_FileDialogInfoView), "&Edit Property...", this);
     editPropertyAction_->setStatusTip("Edit the selected property");
+    editPropertyAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_E));
     connect(editPropertyAction_, &QAction::triggered, this, &MainWindow::editProperty);
     
     // View actions
@@ -249,14 +265,17 @@ void MainWindow::createActions() {
     // Diff actions
     diffAction_ = new QAction(themedIcon("view-split-left-right", QStyle::SP_FileDialogDetailedView), "&Diff...", this);
     diffAction_->setStatusTip("Compare with another device tree");
+    diffAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
     connect(diffAction_, &QAction::triggered, this, static_cast<void (MainWindow::*)()>(&MainWindow::openDiffFile));
     
     applyOverlayAction_ = new QAction("Apply &Overlay...", this);
     applyOverlayAction_->setStatusTip("Apply a device tree overlay (.dtbo or .dtso) to the open tree");
+    applyOverlayAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
     connect(applyOverlayAction_, &QAction::triggered, this, &MainWindow::applyOverlay);
 
     schemaValidateAction_ = new QAction("Validate with &dt-schema", this);
     schemaValidateAction_->setStatusTip("Check against binding schemas with dt-validate (pip install dtschema)");
+    schemaValidateAction_->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F7));
     connect(schemaValidateAction_, &QAction::triggered, this, &MainWindow::validateWithSchemas);
     schemaUnmatchedAction_ = new QAction("Report &Unmatched Compatibles", this);
     schemaUnmatchedAction_->setCheckable(true);
@@ -266,6 +285,7 @@ void MainWindow::createActions() {
 
     validateAction_ = new QAction(themedIcon("dialog-ok-apply", QStyle::SP_DialogApplyButton), "&Validate", this);
     validateAction_->setStatusTip("Validate the current device tree");
+    validateAction_->setShortcut(QKeySequence(Qt::Key_F7));
     connect(validateAction_, &QAction::triggered, this, &MainWindow::validate);
     
     // Help actions
@@ -322,6 +342,19 @@ void MainWindow::createMenus() {
     viewMenu->addAction(findAction_);
     viewMenu->addAction(findNextAction_);
     viewMenu->addAction(findPreviousAction_);
+    viewMenu->addSeparator();
+    const std::pair<const char*, void (MainWindow::*)()> tabs[] = {
+        {"&Tree", &MainWindow::showTreeView},           {"&Properties", &MainWindow::showPropertyView},
+        {"&Source", &MainWindow::showSourceView},       {"&Diff", &MainWindow::showDiffView},
+        {"P&roblems", &MainWindow::showProblemsView},
+    };
+    for (int i = 0; i < 5; ++i) {
+        auto* action = viewMenu->addAction(tabs[i].first, this, tabs[i].second);
+        action->setShortcut(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(Qt::Key_0 + i)));
+        action->setStatusTip(i == 0 ? QString("Move the keyboard focus to the tree")
+                                    : QString("Show the %1 tab").arg(QString(tabs[i].first).remove('&')));
+        tabActions_ << action;
+    }
     
     // Tools menu
     QMenu* toolsMenu = menuBar()->addMenu("&Tools");
@@ -1054,9 +1087,35 @@ void MainWindow::aboutQt() {
     QMessageBox::aboutQt(this, "About Qt");
 }
 
+QList<QPair<QString, QString>> MainWindow::shortcutList() const {
+    // Generated from the actions, so it always matches the real shortcuts
+    QList<QPair<QString, QString>> out;
+    for (auto* action : findChildren<QAction*>()) {
+        const QString keys = action->shortcut().toString(QKeySequence::NativeText);
+        if (keys.isEmpty() || action->text().isEmpty()) continue;
+        QString what = action->text().remove('&').remove("...");
+        if (action == removeNodeAction_ || action == renameNodeAction_) what += " (in the tree)";
+        if (action == removePropertyAction_) what += " (in the property table)";
+        if (tabActions_.contains(action)) what = action == tabActions_.first() ? "Focus the tree" : "Show the " + what + " tab";
+        out.append({keys, what});
+    }
+    return out;
+}
+
 void MainWindow::showHelp() {
-    // TODO: Implement help functionality
-    showInfo("Help", "Help functionality not yet implemented");
+    QString rows;
+    for (const auto& [keys, what] : shortcutList()) {
+        rows += QString("<tr><td><b>%1</b></td><td>%2</td></tr>").arg(keys.toHtmlEscaped(), what.toHtmlEscaped());
+    }
+    QMessageBox box(this);
+    box.setWindowTitle("Device Tree Explorer Help");
+    box.setTextFormat(Qt::RichText);
+    box.setText("<h3>Keyboard shortcuts</h3><table cellspacing=\"6\">" + rows +
+                "<tr><td><b>Enter / Shift+Enter</b></td><td>Next / previous match in the find bar</td></tr>"
+                "<tr><td><b>F2 or double-click</b></td><td>Edit a property value in place</td></tr>"
+                "</table><p>The README in the repository documents all features and the "
+                "<code>dte-cli</code> commands.</p>");
+    box.exec();
 }
 
 void MainWindow::loadDeviceTree(const QString& filename) {
@@ -1585,6 +1644,10 @@ void MainWindow::showSourceView() {
 
 void MainWindow::showDiffView() {
     detailTabs_->setCurrentWidget(diffViewer_);
+}
+
+void MainWindow::showProblemsView() {
+    detailTabs_->setCurrentWidget(problemsTable_);
 }
 
 } // namespace DTE 
